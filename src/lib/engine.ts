@@ -1,0 +1,275 @@
+import { allocate } from './allocate';
+import * as T from './emails';
+import type { EmailGateway, IncomingEmail } from './email/gateway';
+import { stripQuoted, type ReplyParser } from './gemini';
+import { applyReply, looksLikeOptOut } from './replyRules';
+import type { Store } from './store';
+import type { GuestRow, OutKind, ParsedEvent, ParsedGuest, RunRow } from './types';
+
+export interface Deps {
+  store: Store;
+  gateway: EmailGateway;
+  parser: ReplyParser;
+  now: () => Date;
+}
+
+const MAX_ATTEMPTS = 3;
+const LOCK_MS = 55_000;
+const BUDGET_MS = 40_000;
+const CHUNK = 5;
+
+const addMin = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
+const emailOf = (header: string) => (/<([^>]+)>/.exec(header)?.[1] ?? header).trim().toLowerCase();
+
+export async function startRun(deps: Deps, event: ParsedEvent, guests: ParsedGuest[]): Promise<RunRow> {
+  const now = deps.now();
+  const runId = crypto.randomUUID();
+  const run: RunRow = {
+    runId,
+    eventId: event.eventId,
+    name: event.name,
+    capacity: event.capacity,
+    hostEmail: event.hostEmail,
+    reminderGapMin: event.reminderGapMin,
+    windowMin: event.windowMin,
+    status: 'RUNNING',
+    firstEmailAt: null,
+    closesAt: null,
+    finalSentAt: null,
+    lockUntil: null,
+    createdAt: now,
+  };
+  const rows: GuestRow[] = guests.map((g, i) => ({
+    runId,
+    guestId: g.guestId,
+    name: g.name,
+    email: g.email,
+    vip: g.vip,
+    order: i,
+    answer: 'NONE',
+    plusOnes: 0,
+    dietary: [],
+    decidedAt: null,
+    remindersSent: 0,
+    clarifySent: false,
+    invited: false,
+    lastEmailedAt: null,
+    finalStatus: null,
+    seats: 0,
+  }));
+  await deps.store.createRun(run, rows);
+  await deps.store.audit(runId, 'run_started', { eventId: event.eventId, guests: rows.length }, now);
+  await processRun(deps, runId);
+  return (await deps.store.getRun(runId))!;
+}
+
+/** Sends one email at most once. Retries a failed send up to MAX_ATTEMPTS. Only guests and the event host may be emailed. */
+async function sendOne(
+  deps: Deps,
+  run: RunRow,
+  allowed: Set<string>,
+  o: { key: string; kind: OutKind; guestId: string | null; to: string; subject: string; text: string; replyTo?: string },
+): Promise<'sent' | 'skipped' | 'failed'> {
+  if (!allowed.has(o.to.toLowerCase())) throw new Error(`blocked: ${o.to} is not a guest or the host of this event`);
+  if (!o.subject.startsWith(`[${run.eventId}]`)) throw new Error('every subject must start with the event ID');
+  const existing = await deps.store.getOutbound(run.runId, o.key);
+  if (existing && (existing.status === 'sent' || existing.attempts >= MAX_ATTEMPTS)) return 'skipped';
+  const base = {
+    runId: run.runId, key: o.key, kind: o.kind, guestId: o.guestId, to: o.to, subject: o.subject, body: o.text,
+    attempts: (existing?.attempts ?? 0) + 1, providerId: null as string | null, error: null as string | null,
+  };
+  await deps.store.saveOutbound({ ...base, status: 'queued' });
+  try {
+    const r = await deps.gateway.send({ to: o.to, subject: o.subject, text: o.text, replyTo: o.replyTo });
+    await deps.store.saveOutbound({ ...base, status: 'sent', providerId: r.providerId });
+    return 'sent';
+  } catch (e) {
+    await deps.store.saveOutbound({ ...base, status: 'failed', error: e instanceof Error ? e.message : String(e) });
+    return 'failed';
+  }
+}
+
+async function mailGuest(deps: Deps, run: RunRow, allowed: Set<string>, g: GuestRow, key: string, kind: OutKind, tpl: { subject: string; text: string }) {
+  const res = await sendOne(deps, run, allowed, {
+    key, kind, guestId: g.guestId, to: g.email, subject: tpl.subject, text: tpl.text,
+    replyTo: T.tagAddress(deps.gateway.address(), run.eventId, g.guestId),
+  });
+  if (res === 'sent') {
+    const at = deps.now();
+    g.lastEmailedAt = at;
+    await deps.store.updateGuest(run.runId, g.guestId, { lastEmailedAt: at });
+  }
+  return res;
+}
+
+export async function processRun(deps: Deps, runId: string): Promise<void> {
+  const { store } = deps;
+  const first = await store.getRun(runId);
+  if (!first || first.status === 'CLOSED') return;
+  const t0 = deps.now();
+  if (!(await store.tryLock(runId, t0, new Date(t0.getTime() + LOCK_MS)))) return;
+  const started = Date.now();
+  try {
+    let run = (await store.getRun(runId))!;
+    const guests = await store.listGuests(runId);
+    const byId = new Map(guests.map((g) => [g.guestId, g]));
+    const allowed = new Set<string>([run.hostEmail.toLowerCase(), ...guests.map((g) => g.email.toLowerCase())]);
+
+    // 1. Invites (idempotent: a guest already invited is skipped)
+    const toInvite = guests.filter((g) => !g.invited);
+    for (let i = 0; i < toInvite.length; i += CHUNK) {
+      if (Date.now() - started > BUDGET_MS) break;
+      await Promise.all(
+        toInvite.slice(i, i + CHUNK).map(async (g) => {
+          const res = await mailGuest(deps, run, allowed, g, `${g.guestId}:INVITE`, 'INVITE', T.invite(run, g));
+          if (res === 'sent' || (res === 'skipped' && (await store.getOutbound(runId, `${g.guestId}:INVITE`))?.status === 'sent')) {
+            g.invited = true;
+            await store.updateGuest(runId, g.guestId, { invited: true });
+          }
+        }),
+      );
+    }
+    if (!run.firstEmailAt && guests.some((g) => g.invited)) {
+      const at = deps.now();
+      await store.updateRun(runId, { firstEmailAt: at, closesAt: addMin(at, run.windowMin) });
+      await store.audit(runId, 'window_started', { closesAt: addMin(at, run.windowMin).toISOString() }, at);
+      run = (await store.getRun(runId))!;
+    }
+    if (!run.closesAt) return;
+
+    // 2. Replies
+    for (const m of await store.listUnprocessedInbound(runId)) {
+      if (Date.now() - started > BUDGET_MS) break;
+      const at = deps.now();
+      if (m.receivedAt.getTime() > run.closesAt.getTime()) {
+        await store.updateInbound(m.id, { processed: true, note: 'arrived after the window closed: not counted' });
+        continue;
+      }
+      const g = m.guestId ? byId.get(m.guestId) : undefined;
+      if (!g) { await store.updateInbound(m.id, { processed: true, note: 'no matching guest' }); continue; }
+      const text = stripQuoted(m.body);
+      const optOut = looksLikeOptOut(text);
+      const parsed = optOut ? null : await deps.parser(text);
+      if (!parsed && !optOut) {
+        if (at.getTime() >= run.closesAt.getTime()) await store.updateInbound(m.id, { processed: true, note: 'could not be read before close: not counted' });
+        continue; // otherwise retried on the next tick
+      }
+      const outcome = applyReply(g, parsed, text, m.receivedAt);
+      Object.assign(g, outcome.patch);
+      if (Object.keys(outcome.patch).length) await store.updateGuest(runId, g.guestId, outcome.patch);
+      if (outcome.sendClarify) await mailGuest(deps, run, allowed, g, `${g.guestId}:CLARIFY`, 'CLARIFY', T.clarify(run, g));
+      await store.updateInbound(m.id, { processed: true, note: outcome.reason, parsed });
+      await store.audit(runId, 'reply', { guestId: g.guestId, outcome: outcome.reason }, at);
+    }
+
+    // 3. Reminders (only before the window closes; at most two; only for guests who have not replied)
+    const t = deps.now();
+    if (t.getTime() < run.closesAt.getTime()) {
+      const gapMs = run.reminderGapMin * 60_000;
+      for (const g of guests) {
+        if (!g.invited || g.answer !== 'NONE' || g.remindersSent >= 2 || !g.lastEmailedAt) continue;
+        if (t.getTime() < g.lastEmailedAt.getTime() + gapMs) continue;
+        const n = (g.remindersSent + 1) as 1 | 2;
+        const res = await mailGuest(deps, run, allowed, g, `${g.guestId}:REMINDER_${n}`, n === 1 ? 'REMINDER_1' : 'REMINDER_2', T.reminder(run, g, n));
+        if (res === 'sent') {
+          g.remindersSent = n;
+          await store.updateGuest(runId, g.guestId, { remindersSent: n });
+        }
+      }
+    }
+
+    // 4. Close
+    if (deps.now().getTime() >= run.closesAt.getTime()) await closeRun(deps, run, guests, allowed);
+  } finally {
+    await store.unlock(runId);
+  }
+}
+
+async function closeRun(deps: Deps, run: RunRow, guests: GuestRow[], allowed: Set<string>) {
+  const { store } = deps;
+  for (const g of guests) if (g.answer === 'CLARIFYING') g.answer = 'UNCLEAR_FINAL'; // clarification went unanswered
+  const alloc = allocate(guests, run.capacity);
+  for (const g of guests) {
+    const s = alloc.statuses.get(g.guestId)!;
+    g.finalStatus = s.status;
+    g.seats = s.seats;
+    await store.updateGuest(run.runId, g.guestId, { answer: g.answer, finalStatus: s.status, seats: s.seats });
+  }
+
+  // VIPs who never replied: the host hears about each one separately
+  for (const g of guests.filter((x) => x.vip && x.answer === 'NONE')) {
+    const tpl = T.escalation(run, g);
+    await sendOne(deps, run, allowed, { key: `${g.guestId}:ESCALATION`, kind: 'ESCALATION', guestId: g.guestId, to: run.hostEmail, subject: tpl.subject, text: tpl.text });
+  }
+  const fin = T.finalHeadcount(run, guests, alloc);
+  await sendOne(deps, run, allowed, { key: 'FINAL', kind: 'FINAL', guestId: null, to: run.hostEmail, subject: fin.subject, text: fin.text });
+  for (const g of guests.filter((x) => x.finalStatus === 'WAITLISTED')) {
+    await mailGuest(deps, run, allowed, g, `${g.guestId}:WAITLIST`, 'WAITLIST', T.waitlist(run, g));
+  }
+  const finalRow = await store.getOutbound(run.runId, 'FINAL');
+  if (finalRow?.status === 'sent') {
+    const at = deps.now();
+    await store.updateRun(run.runId, { status: 'CLOSED', finalSentAt: at });
+    await store.audit(run.runId, 'run_closed', { totalHeadcount: alloc.totalHeadcount }, at);
+  }
+}
+
+/** Store an incoming email and tie it to a guest. Returns the run it belongs to, if any. */
+export async function receiveEmail(deps: Deps, m: IncomingEmail, runs?: RunRow[]): Promise<{ runId: string | null }> {
+  const { store } = deps;
+  if (await store.hasInbound(m.providerId)) return { runId: null };
+  const sender = emailOf(m.from);
+  if (sender === deps.gateway.address().toLowerCase()) return { runId: null };
+  const running = runs ?? (await store.listRunning());
+  const newest = (rs: RunRow[]) => rs.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+
+  let run: RunRow | undefined;
+  let guest: GuestRow | undefined;
+  let note: string | null = null;
+
+  const tag = T.parseTag(m.to);
+  if (tag) {
+    run = newest(running.filter((r) => r.eventId === tag.eventId));
+    if (run) guest = (await store.listGuests(run.runId)).find((g) => g.guestId === tag.guestId);
+  }
+  if (!guest) {
+    const subjId = /\[([A-Za-z0-9_-]+)\]/.exec(m.subject)?.[1];
+    const cands = subjId ? running.filter((r) => r.eventId === subjId) : [];
+    run = newest(cands);
+    if (run) guest = (await store.listGuests(run.runId)).find((g) => g.email.toLowerCase() === sender);
+  }
+  if (!guest) {
+    const hits: { r: RunRow; g: GuestRow }[] = [];
+    for (const r of running) for (const g of await store.listGuests(r.runId)) if (g.email.toLowerCase() === sender) hits.push({ r, g });
+    if (hits.length === 1) { run = hits[0].r; guest = hits[0].g; }
+  }
+  if (guest && guest.email.toLowerCase() !== sender) note = `matched by reply address; sent from ${sender}`;
+  await store.addInbound({
+    id: crypto.randomUUID(), runId: guest ? run!.runId : null, guestId: guest ? guest.guestId : null,
+    providerId: m.providerId, from: m.from, to: m.to, subject: m.subject, body: m.body, receivedAt: m.receivedAt,
+    processed: !guest, note: guest ? note : 'sender matches no guest: ignored', parsed: null,
+  });
+  return { runId: guest ? run!.runId : null };
+}
+
+export async function ingest(deps: Deps): Promise<number> {
+  const runs = await deps.store.listRunning();
+  if (!runs.length) return 0;
+  const since = new Date(Math.min(...runs.map((r) => r.createdAt.getTime())) - 5 * 60_000);
+  let stored = 0;
+  for (const id of await deps.gateway.listInboundIds(since)) {
+    if (await deps.store.hasInbound(id)) continue;
+    const m = await deps.gateway.getInbound(id);
+    if (!m) continue;
+    const res = await receiveEmail(deps, m, runs);
+    if (res.runId) stored++;
+  }
+  return stored;
+}
+
+export async function tick(deps: Deps): Promise<{ runs: number; replies: number }> {
+  const replies = await ingest(deps);
+  const runs = await deps.store.listRunning();
+  for (const r of runs) await processRun(deps, r.runId);
+  return { runs: runs.length, replies };
+}

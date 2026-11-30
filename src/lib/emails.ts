@@ -1,0 +1,116 @@
+import type { GuestRow, RunRow } from './types';
+import type { Allocation } from './allocate';
+
+export const subject = (eventId: string, rest: string) => `[${eventId}] ${rest}`;
+
+/** Reply-To tag so a reply can be tied to one guest: mailbox+EV-01.G001@domain */
+export function tagAddress(base: string, eventId: string, guestId: string): string {
+  const [local, domain] = base.split('@');
+  return `${local}+${eventId}.${guestId}@${domain}`;
+}
+export function parseTag(address: string): { eventId: string; guestId: string } | null {
+  const m = /\+([^@]+)@/.exec(address);
+  if (!m) return null;
+  const tag = m[1];
+  const dot = tag.lastIndexOf('.');
+  if (dot <= 0) return null;
+  return { eventId: tag.slice(0, dot), guestId: tag.slice(dot + 1) };
+}
+
+export function invite(run: RunRow, g: GuestRow) {
+  return {
+    subject: subject(run.eventId, `${run.name}: will you join us?`),
+    text: `Hello ${g.name},
+
+You are invited to ${run.name}. Please reply to this email and tell us:
+
+1. Are you coming?
+2. Are you bringing anyone? If so, how many people?
+3. Do you have any dietary requirements?
+
+Reply in your own words, as soon as you can. If you would rather not hear from us again, just say so and we will stop.
+
+Thank you,
+Basil & Brass Events`,
+  };
+}
+
+export function reminder(run: RunRow, g: GuestRow, n: 1 | 2) {
+  return {
+    subject: subject(run.eventId, `Reminder: ${run.name}`),
+    text: `Hello ${g.name},
+
+A quick reminder about ${run.name}. We have not heard from you yet. Please reply to this email and tell us:
+
+1. Are you coming?
+2. Are you bringing anyone? If so, how many people?
+3. Do you have any dietary requirements?
+
+If you would rather not hear from us again, just say so and we will stop.
+
+Thank you,
+Basil & Brass Events`,
+  };
+}
+
+export function clarify(run: RunRow, g: GuestRow) {
+  return {
+    subject: subject(run.eventId, `A quick question about ${run.name}`),
+    text: `Hello ${g.name},
+
+Thank you for getting back to us. We could not tell for certain whether you are coming to ${run.name}, or how many people will join you.
+
+Could you reply with a clear yes or no, and the number of people you are bringing (0 if just you)?
+
+Thank you,
+Basil & Brass Events`,
+  };
+}
+
+export function waitlist(run: RunRow, g: GuestRow) {
+  return {
+    subject: subject(run.eventId, `You are on the waitlist for ${run.name}`),
+    text: `Hello ${g.name},
+
+Thank you for your reply. ${run.name} is full, so you are on the WAITLIST and we are not able to confirm your seat${g.plusOnes > 0 ? 's' : ''}.
+
+If seats become available we will let you know. Until then, please do not count on a place.
+
+Thank you,
+Basil & Brass Events`,
+  };
+}
+
+export function finalHeadcount(run: RunRow, guests: GuestRow[], alloc: Allocation) {
+  const lines = guests
+    .slice()
+    .sort((a, b) => a.order - b.order)
+    .map((g) => {
+      const s = alloc.statuses.get(g.guestId)!;
+      return `${g.guestId} | ${s.status} | ${s.seats}`;
+    });
+  const diet = [...alloc.dietary.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  const dietLines = diet.length ? ['Dietary requirements:', ...diet.map(([k, v]) => `${k}: ${v}`)] : ['Dietary requirements: none'];
+  const text = [...lines, '', `Total headcount: ${alloc.totalHeadcount}`, ...dietLines].join('\n');
+  return { subject: subject(run.eventId, 'Final headcount'), text };
+}
+
+export function escalation(run: RunRow, g: GuestRow) {
+  return {
+    subject: subject(run.eventId, `ESCALATION [${g.guestId}]`),
+    text: `VIP ${g.name} (${g.guestId}, ${g.email}) did not reply before the RSVP window for ${run.name} closed.
+
+This VIP is NOT included in the final headcount. Whether to hold a place for them is your decision.`,
+  };
+}
+
+export function rejection(eventId: string | null, problems: string[]) {
+  return {
+    subject: `[${eventId ?? 'NO-EVENT-ID'}] Guest list rejected: nothing was sent to guests`,
+    text: `We could not start this event because the file has problems. No emails were sent to any guest.
+
+${problems.map((p, i) => `${i + 1}. ${p}`).join('\n')}
+
+Please fix the file and upload it again.`,
+  };
+}

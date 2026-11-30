@@ -1,0 +1,99 @@
+import type { EmailGateway, IncomingEmail, OutgoingEmail } from './gateway';
+
+const b64url = (s: Buffer | string) => Buffer.from(s).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64url = (s: string) => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+const encodeHeader = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`);
+
+interface Part { mimeType?: string; body?: { data?: string }; parts?: Part[]; headers?: { name: string; value: string }[] }
+
+function textBody(p: Part | undefined): string {
+  if (!p) return '';
+  if (p.mimeType === 'text/plain' && p.body?.data) return fromB64url(p.body.data);
+  for (const c of p.parts ?? []) {
+    const t = textBody(c);
+    if (t) return t;
+  }
+  if (p.body?.data && !p.parts) return fromB64url(p.body.data);
+  return '';
+}
+
+/** Gmail API over plain fetch with an OAuth refresh token. */
+export class GmailGateway implements EmailGateway {
+  private token: { value: string; exp: number } | null = null;
+
+  constructor(
+    private cfg = {
+      clientId: process.env.GMAIL_CLIENT_ID ?? '',
+      clientSecret: process.env.GMAIL_CLIENT_SECRET ?? '',
+      refreshToken: process.env.GMAIL_REFRESH_TOKEN ?? '',
+      address: (process.env.GMAIL_ADDRESS ?? '').toLowerCase(),
+      fromName: process.env.GMAIL_FROM_NAME ?? 'Basil & Brass Events',
+    },
+  ) {}
+
+  address() {
+    return this.cfg.address;
+  }
+
+  private async accessToken(): Promise<string> {
+    if (this.token && this.token.exp > Date.now() + 30_000) return this.token.value;
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: this.cfg.clientId, client_secret: this.cfg.clientSecret, refresh_token: this.cfg.refreshToken, grant_type: 'refresh_token',
+      }),
+    });
+    if (!res.ok) throw new Error(`gmail token refresh failed: ${res.status}`);
+    const j = (await res.json()) as { access_token: string; expires_in: number };
+    this.token = { value: j.access_token, exp: Date.now() + j.expires_in * 1000 };
+    return j.access_token;
+  }
+
+  private async api(path: string, init?: RequestInit) {
+    const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, {
+      ...init,
+      headers: { authorization: `Bearer ${await this.accessToken()}`, 'content-type': 'application/json', ...(init?.headers ?? {}) },
+    });
+    if (!res.ok) throw new Error(`gmail ${path.split('?')[0]} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+    return res.json();
+  }
+
+  async send(e: OutgoingEmail) {
+    const domain = this.cfg.address.split('@')[1] || 'localhost';
+    const messageId = `<${crypto.randomUUID()}@${domain}>`;
+    const raw = [
+      `From: ${encodeHeader(this.cfg.fromName)} <${this.cfg.address}>`,
+      `To: ${e.to}`,
+      e.replyTo ? `Reply-To: ${e.replyTo}` : '',
+      `Subject: ${encodeHeader(e.subject)}`,
+      `Message-ID: ${messageId}`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(e.text, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n'),
+    ].filter((l, i) => l !== '' || i > 5).join('\r\n');
+    const r = (await this.api('messages/send', { method: 'POST', body: JSON.stringify({ raw: b64url(raw) }) })) as { id: string };
+    return { providerId: r.id };
+  }
+
+  async listInboundIds(since: Date) {
+    const q = encodeURIComponent(`in:inbox after:${Math.floor(since.getTime() / 1000)}`);
+    const j = (await this.api(`messages?q=${q}&maxResults=100`)) as { messages?: { id: string }[] };
+    return (j.messages ?? []).map((m) => m.id);
+  }
+
+  async getInbound(id: string): Promise<IncomingEmail | null> {
+    const m = (await this.api(`messages/${id}?format=full`)) as Part & { internalDate: string; payload: Part };
+    const h = (n: string) => m.payload.headers?.find((x) => x.name.toLowerCase() === n)?.value ?? '';
+    return {
+      providerId: id,
+      from: h('from'),
+      to: [h('to'), h('delivered-to'), h('x-original-to')].filter(Boolean).join(', '),
+      subject: h('subject'),
+      body: textBody(m.payload),
+      receivedAt: new Date(Number(m.internalDate)),
+    };
+  }
+}
