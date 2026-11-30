@@ -1,4 +1,4 @@
--- Run once in the Supabase SQL editor.
+-- Run once in the Neon SQL editor.
 create table if not exists runs (
   run_id uuid primary key default gen_random_uuid(),
   event_id text not null,
@@ -77,20 +77,3 @@ create table if not exists audit_log (
   detail jsonb not null default '{}'
 );
 
--- The app uses the service-role key on the server only. Lock the tables for everyone else.
-alter table runs enable row level security;
-alter table guests enable row level security;
-alter table outbound enable row level security;
-alter table inbound enable row level security;
-alter table audit_log enable row level security;
-
--- Atomic lock so two ticks never work on one run at once.
-create or replace function try_lock_run(p_run uuid, p_now timestamptz, p_until timestamptz)
-returns boolean language plpgsql as $$
-declare n int;
-begin
-  update runs set lock_until = p_until
-   where run_id = p_run and (lock_until is null or lock_until <= p_now);
-  get diagnostics n = row_count;
-  return n = 1;
-end $$;

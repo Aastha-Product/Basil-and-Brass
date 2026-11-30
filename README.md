@@ -10,14 +10,10 @@ Upload an Excel file (sheets `Guests`, `Event`) and the system emails guests, re
 - Every subject starts with `[EVENT_ID]`.
 
 ## Setup
-1. Supabase: run `supabase/schema.sql`.
-2. Gmail: create OAuth client, obtain a refresh token with scopes gmail.send + gmail.readonly for the sending mailbox.
-3. Copy `.env.example` to Vercel environment variables.
-4. Deploy to Vercel. Schedule `GET /api/tick?secret=CRON_SECRET` every minute. Vercel Hobby cron is daily only, so use Supabase pg_cron:
-```sql
-select cron.schedule('tick','* * * * *',$$ select net.http_get('https://YOUR-APP.vercel.app/api/tick?secret=CRON_SECRET') $$);
-```
-(enable the `pg_cron` and `pg_net` extensions first.)
+1. Neon: create a project, open its SQL editor, run `db/schema.sql`. Copy the pooled connection string into `DATABASE_URL`.
+2. Gmail: create an OAuth client and obtain a refresh token (scopes gmail.send + gmail.readonly) for the sending mailbox.
+3. Add the variables from `.env.example` in Vercel.
+4. Deploy to Vercel. Vercel Hobby cron is daily only, so call `GET https://YOUR-APP.vercel.app/api/tick?secret=CRON_SECRET` every minute from a free external scheduler (for example cron-job.org).
 5. Tests: `npm test` (35 tests, fake clock, mock mailbox).
 
 ## Assumptions (confirm against the brief)
