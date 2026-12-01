@@ -1,15 +1,14 @@
 import { NextResponse } from 'next/server';
 import { tick } from '@/lib/engine';
-import { authorised, deps } from '@/lib/services';
+import { deps } from '@/lib/services';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 
 async function handle(req: Request) {
-  // The tick only does work that is already due and every send is once-only, so when no
-  // CRON_SECRET is configured it is open to any scheduler. If one is set, it is enforced.
-  if (process.env.CRON_SECRET && !authorised(req, 'CRON_SECRET')) return NextResponse.json({ error: 'unauthorised' }, { status: 401 });
+  // Public on purpose: a tick only does work that is already due, runs under a per-event lock,
+  // and every email has a once-only key, so an extra call can never send anything twice.
   return NextResponse.json(await tick(deps()));
 }
 export const GET = handle;
