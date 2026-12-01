@@ -117,10 +117,16 @@ export class GmailGateway implements EmailGateway {
   }
 
   async listInboundIds(since: Date) {
-    // Skip the desk's own mail (invitations it sent to itself, self-replies): it is never an RSVP.
-    const q = encodeURIComponent(`in:inbox -from:me after:${Math.floor(since.getTime() / 1000)}`);
-    const j = (await this.api(`messages?q=${q}&maxResults=100`)) as { messages?: { id: string }[] };
-    return (j.messages ?? []).map((m) => m.id);
+    const after = Math.floor(since.getTime() / 1000);
+    // 1. Mail from anyone else. 2. Replies ("Re:") sent from the desk's own address, which is only
+    //    an RSVP when a guest on the list uses that same address (the engine checks the tag).
+    const queries = [`in:inbox -from:me after:${after}`, `in:inbox from:me subject:Re after:${after}`];
+    const ids = new Set<string>();
+    for (const q of queries) {
+      const j = (await this.api(`messages?q=${encodeURIComponent(q)}&maxResults=100`)) as { messages?: { id: string }[] };
+      for (const m of j.messages ?? []) ids.add(m.id);
+    }
+    return [...ids];
   }
 
   async getInbound(id: string): Promise<IncomingEmail | null> {

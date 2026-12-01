@@ -345,3 +345,34 @@ describe('own mail', () => {
     expect((await store.listGuests(run.runId))[0].answer).toBe('NONE');
   });
 });
+
+describe('reminder timing from the file (template: gap 15, window 45)', () => {
+  it('sends reminder 1 at exactly +15 min and reminder 2 at +30 min, never earlier, and none after a reply', async () => {
+    const { deps, gateway, advance } = setup();
+    await startRun(deps, EV({ reminderGapMin: 15, windowMin: 45 }), [G('G001', 'Neha', 'neha@x.com'), G('G002', 'Ravi', 'ravi@x.com')]);
+    const t0 = deps.now().getTime();
+    const sentAt: Record<string, number[]> = { 'neha@x.com': [], 'ravi@x.com': [] };
+    for (let m = 1; m <= 50; m++) {
+      advance(1);
+      const before = gateway.sent.length;
+      if (m === 20) replyAs(gateway, 'G002', 'ravi@x.com', 'Yes, coming', new Date(t0 + 20 * 60_000)); // Ravi replies after reminder 1
+      await tick(deps);
+      for (const s of gateway.sent.slice(before)) if (s.text.includes('A quick reminder')) sentAt[s.to].push(m);
+    }
+    expect(sentAt['neha@x.com']).toEqual([15, 30]); // exactly gap and 2 × gap after the invitation
+    expect(sentAt['ravi@x.com']).toEqual([15]);     // reminder 1 before he replied, nothing after his reply
+  });
+});
+
+describe('a guest whose email is the desk\'s own address', () => {
+  it('is read when they reply to their tagged address (and the desk\'s own sent mail is still ignored)', async () => {
+    const { deps, gateway, advance, store } = setup();
+    const desk = gateway.address();
+    const run = await startRun(deps, EV(), [G('G001', 'Aastha', desk, true)]);
+    gateway.reply(desk, 'Yes I am coming', new Date(deps.now().getTime() + 60_000), { to: `rsvp+EV-01.G001@basilbrass.test`, subject: 'Re: [EV-01] Annual Client Dinner: will you join us?' });
+    gateway.reply(desk, 'Hello Aastha, You are invited…', new Date(deps.now().getTime() + 60_000), { to: desk, subject: '[EV-01] Annual Client Dinner: will you join us?' });
+    for (let i = 0; i < 50; i++) { advance(1); await tick(deps); }
+    expect((await store.listGuests(run.runId))[0].finalStatus).toBe('ATTENDING');
+    expect(to(gateway, desk).filter((s) => s.text.includes('A quick reminder'))).toHaveLength(0);
+  });
+});

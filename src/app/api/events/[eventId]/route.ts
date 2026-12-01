@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { apiStatus, CORS, findRun } from '@/lib/api';
-import { processRun } from '@/lib/engine';
+import { ingest, processRun } from '@/lib/engine';
 import { deps } from '@/lib/services';
 import { eventDetail } from '@/lib/summary';
 
@@ -18,6 +18,8 @@ export async function GET(_: Request, { params }: { params: { eventId: string } 
     if (!run) return NextResponse.json({ error: 'not found', id: params.eventId }, { status: 404, headers: CORS });
     if (run.status === 'RUNNING') {
       // Looking at an event also moves it forward (same locked, once-only step as /api/tick).
+      // Read new replies first, so nobody who has just replied gets a reminder.
+      await ingest(d).catch(() => {});
       await processRun(d, run.runId).catch(() => {});
       run = (await d.store.getRun(run.runId)) ?? run;
     }

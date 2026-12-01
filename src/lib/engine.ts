@@ -214,6 +214,7 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
         if (res === 'sent') {
           g.remindersSent = n;
           await store.updateGuest(runId, g.guestId, { remindersSent: n });
+          await store.audit(runId, 'reminder', { guestId: g.guestId, n }, deps.now());
         }
       }
     }
@@ -296,8 +297,21 @@ export async function receiveEmail(deps: Deps, m: IncomingEmail, runs?: RunRow[]
   const { store } = deps;
   if (await store.hasInbound(m.providerId)) return { runId: null };
   const sender = emailOf(m.from);
+  // Mail from the desk's own address is normally the desk's own email. The one exception: a guest on the
+  // list whose email IS the desk's address, replying to their tagged reply address (desk+EV-01.G001@…).
+  let ownGuestReply = false;
   if (sender === deps.gateway.address().toLowerCase()) {
-    // Mail from the desk's own address is never an RSVP. Remember it so it is not downloaded again.
+    const tag = T.parseTag(m.to);
+    if (tag) {
+      for (const r of await store.listRunning()) {
+        if (r.eventId !== tag.eventId) continue;
+        const g = (await store.listGuests(r.runId)).find((x) => x.guestId === tag.guestId);
+        if (g && g.email.toLowerCase() === sender) ownGuestReply = true;
+      }
+    }
+  }
+  if (sender === deps.gateway.address().toLowerCase() && !ownGuestReply) {
+    // Remember it so it is not downloaded again.
     await store.addInbound({ id: crypto.randomUUID(), runId: null, guestId: null, providerId: m.providerId, from: m.from, to: m.to, subject: m.subject, body: '', receivedAt: m.receivedAt, processed: true, note: "from the desk's own address: ignored", parsed: null });
     return { runId: null };
   }

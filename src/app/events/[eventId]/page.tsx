@@ -14,6 +14,8 @@ function activityText(a: any): string {
     case 'run_started': return `File checked: ${d.guests} guests. Invitations went out; RSVPs close at ${timeIST(d.closesAt)}.`;
     case 'window_started': return `First invitation sent. RSVPs close at ${timeIST(d.closesAt)}.`;
     case 'reply': return `Reply from ${d.guestId}: ${d.outcome}.`;
+    case 'reminder': return `Reminder ${d.n} sent to ${d.guestId}.`;
+    case 'guest_added': return `Guest ${d.guestId} (${d.email}) added and invited.`;
     case 'bounce': return `Email to ${d.guestId} bounced; the desk stopped emailing that address.`;
     case 'run_stopped': return `Stopped: ${d.reason}.`;
     case 'run_closed': return `RSVPs closed. Final headcount ${d.totalHeadcount} sent to the host.`;
