@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { GmailGateway } from '@/lib/email/gmail';
-import { answerText, geminiKey, geminiParser, geminiRequest } from '@/lib/gemini';
+import { answerText, geminiKey, geminiModels, geminiParser, geminiRequest } from '@/lib/gemini';
 import { deps } from '@/lib/services';
 
 export const runtime = 'nodejs';
@@ -29,6 +29,7 @@ export async function GET() {
     const lj = list?.ok ? ((await list.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] }) : null;
     const raw: Awaited<ReturnType<typeof geminiRequest>> = await geminiRequest(key, model, 'Yes, I will come.').catch((e) => ({ status: 0, data: { error: { message: String(e) } } }));
     geminiDetail = {
+      modelsTriedInOrder: geminiModels(),
       model,
       call: { status: raw.status, error: raw.data.error?.message, finishReason: raw.data.candidates?.[0]?.finishReason, parts: raw.data.candidates?.[0]?.content?.parts?.map((p) => (p.thought ? 'thought' : 'text')), answer: answerText(raw.data)?.slice(0, 300) },
       modelLookup: m ? `${m.status} ${m.ok ? 'found' : ((await m.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? ''}` : 'no response',

@@ -84,19 +84,28 @@ export function answerText(data: GeminiResponse): string | null {
   return part.text.trim().replace(/^```(?:json)?s*/i, '').replace(/s*```$/, '');
 }
 
-export function geminiParser(apiKey = geminiKey(), model = process.env.GEMINI_MODEL || 'gemini-3.8-flash'): ReplyParser {
+/** Tried in order: the configured model first, then fallbacks for when a model is overloaded (503/429). */
+export function geminiModels(primary = process.env.GEMINI_MODEL || 'gemini-3.8-flash'): string[] {
+  return [...new Set([primary, 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'])];
+}
+
+export function geminiParser(apiKey = geminiKey(), model?: string): ReplyParser {
+  const models = geminiModels(model);
   return async (text: string) => {
     if (!apiKey) return null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const { status, data } = await geminiRequest(apiKey, model, text);
-        if (status !== 200) continue;
-        const out = answerText(data);
-        if (!out) continue;
-        const parsed = validateParse(JSON.parse(out));
-        if (parsed) return parsed;
-      } catch {
-        /* retry once, then give up */
+    for (const m of models) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const { status, data } = await geminiRequest(apiKey, m, text);
+          if (status === 503 || status === 429 || status === 404) break; // overloaded or unknown: next model
+          if (status !== 200) continue;
+          const out = answerText(data);
+          if (!out) continue;
+          const parsed = validateParse(JSON.parse(out));
+          if (parsed) return parsed;
+        } catch {
+          /* retry once, then the next model */
+        }
       }
     }
     return null;
