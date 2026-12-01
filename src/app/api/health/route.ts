@@ -18,6 +18,21 @@ export async function GET() {
       ? geminiParser()('Yes, I will come.').then((p) => (p ? 'ok' : 'failed: no valid answer (check GEMINI_API_KEY and GEMINI_MODEL)'))
       : Promise.resolve('Gemini key is not set (GEMINI_API_KEY or Gemini_API)'),
   ]);
+  // On a Gemini failure, show Google's own error and the flash models this key can use (never the key).
+  let geminiDetail: unknown;
+  const key = geminiKey();
+  if (gemini !== 'ok' && key) {
+    const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+    const h = { 'x-goog-api-key': key };
+    const m = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}`, { headers: h }).catch(() => null);
+    const list = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: h }).catch(() => null);
+    const lj = list?.ok ? ((await list.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] }) : null;
+    geminiDetail = {
+      model,
+      modelLookup: m ? `${m.status} ${m.ok ? 'found' : ((await m.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? ''}` : 'no response',
+      flashModelsForThisKey: lj?.models?.filter((x) => /flash/.test(x.name) && x.supportedGenerationMethods?.includes('generateContent')).map((x) => x.name.replace('models/', '')) ?? `list failed: ${list?.status ?? 'no response'}`,
+    };
+  }
   const ok = database === 'ok' && gmail === 'ok' && gemini === 'ok';
-  return NextResponse.json({ ok, database, gmail, gemini, env, commit: process.env.VERCEL_GIT_COMMIT_SHA ?? 'local' }, { status: ok ? 200 : 503 });
+  return NextResponse.json({ ok, database, gmail, gemini, geminiDetail, env, commit: process.env.VERCEL_GIT_COMMIT_SHA ?? 'local' }, { status: ok ? 200 : 503 });
 }
