@@ -237,3 +237,14 @@ describe('reserved test addresses (live app)', () => {
     expect((await store.getRun(run.runId))!.status).toBe('CLOSED');
   });
 });
+
+describe('stuck events', () => {
+  it('stops an event when no invitation could be sent after all retries, so it can be uploaded again', async () => {
+    const { deps, gateway, advance, store } = setup();
+    gateway.send = async () => { throw new Error('gmail token refresh failed: 401 invalid_client'); };
+    const run = await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com')]);
+    for (let i = 0; i < 5; i++) { advance(1); await tick(deps); }
+    expect((await store.getRun(run.runId))!.status).toBe('CLOSED');
+    expect(await store.findRunningByEventId('EV-01')).toBeNull();
+  });
+});

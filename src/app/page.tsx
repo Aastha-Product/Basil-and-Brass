@@ -95,7 +95,7 @@ export default function Dashboard() {
             {past.map((e: any) => (
               <div className="row" key={e.runId}>
                 <a href={`/events/${encodeURIComponent(e.eventId)}`}><b>{e.eventId}</b></a> · {e.name}
-                <div className="muted" style={{ fontSize: 13 }}>Final headcount {e.counts.seats} of {e.capacity} · {e.counts.waitlisted} waitlisted · sent {fmt(e.finalSentAt)}</div>
+                <div className="muted" style={{ fontSize: 13 }}>{e.finalSentAt ? `Final headcount ${e.counts.seats} of ${e.capacity} · ${e.counts.waitlisted} waitlisted · sent ${fmt(e.finalSentAt)}` : 'Stopped: invitations could not be sent. Upload again to restart.'}</div>
               </div>
             ))}
           </div>

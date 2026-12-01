@@ -149,7 +149,17 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
       await store.audit(runId, 'window_started', { closesAt: addMin(at, run.windowMin).toISOString() }, at);
       run = (await store.getRun(runId))!;
     }
-    if (!run.closesAt) return;
+    if (!run.closesAt) {
+      // No invitation could be delivered to anyone and every retry is used up: stop the event so it
+      // doesn't block a re-upload of the same event ID forever.
+      const invites = await Promise.all(guests.map((g) => store.getOutbound(runId, `${g.guestId}:INVITE`)));
+      if (guests.length && invites.every((o) => o && o.status === 'failed' && o.attempts >= MAX_ATTEMPTS)) {
+        const at = deps.now();
+        await store.updateRun(runId, { status: 'CLOSED' });
+        await store.audit(runId, 'run_stopped', { reason: `no invitation could be sent: ${invites[0]?.error ?? 'unknown error'}` }, at);
+      }
+      return;
+    }
 
     // 2. Replies
     for (const m of await store.listUnprocessedInbound(runId)) {
