@@ -67,7 +67,7 @@ export default function InboxPage() {
                 <span className="avatar">{initials(x.name)}</span>
                 <span style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
                   <b>{x.name}</b> <span className="mono" style={{ color: 'var(--brass)', fontSize: 12 }}>{x.guestId}</span> <span className="muted" style={{ fontSize: 12 }}>· {x.eventId}</span>
-                  <span className="muted ellip">“{x.words || '(empty)'}”</span>
+                  <span className="muted ellip">{x.bounce ? `Delivery failure: ${x.from.includes('mailer') || x.from.includes('postmaster') ? 'address not found' : 'could not deliver'}` : `“${x.words || '(empty)'}”`}</span>
                 </span>
                 <span style={{ textAlign: 'right' }}>
                   <span className={`pill ${o.tone}`}>{o.label}</span>
@@ -88,7 +88,7 @@ export default function InboxPage() {
                 </div>
               </div>
               <div className="kicker" style={{ marginTop: 16 }}>Their words</div>
-              <div className="bubble guest quote" style={{ margin: '6px 0 14px' }}>“{m.words || '(empty reply)'}”</div>
+              <div className="bubble guest quote" style={{ margin: '6px 0 14px', maxHeight: 160, overflow: 'auto' }}>“{m.words || '(empty reply)'}”</div>
 
               <div className="kicker">How the desk read it</div>
               {m.parsed ? (
