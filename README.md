@@ -6,7 +6,7 @@ Upload an Excel file (sheets `Guests`, `Event`) and the system emails guests, re
 - Dashboard: https://basil-and-brass.vercel.app (live events, what needs the host, every guest reply next to the desk's answer)
 - New event (upload): https://basil-and-brass.vercel.app/new (template download on the page)
 - Event page: https://basil-and-brass.vercel.app/events/EV-01 (guests, their words, our reply, emails to the host, activity log)
-- System check: https://basil-and-brass.vercel.app/api/health (database, Gmail and Gemini status; never shows secret values)
+- System check: https://basil-and-brass.vercel.app/status (raw data at /api/health) (database, Gmail and Gemini status; never shows secret values)
 
 ## How it works
 - `POST /api/events` validates the file. Invalid file: host emailed if a valid host email exists, **no guest is emailed**, HTTP 422 lists every problem.

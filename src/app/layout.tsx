@@ -49,7 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <a className="brand" href="/">Basil &amp; Brass · Headcount Desk</a>
           <nav>
             <a href="/">Dashboard</a>
-            <a href="/api/health">System check</a>
+            <a href="/status">System check</a>
             <a className="btn" href="/new">New event</a>
           </nav>
         </header>
