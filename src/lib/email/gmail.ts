@@ -57,6 +57,12 @@ export class GmailGateway implements EmailGateway {
     return j.access_token;
   }
 
+  /** For /api/health: non-secret fingerprints so a wrong value can be spotted (client ID is public). */
+  fingerprint() {
+    const tail = (v: string) => (v ? `****${v.slice(-4)} (${v.length} chars)` : 'missing');
+    return { clientId: this.cfg.clientId || 'missing', clientSecret: tail(this.cfg.clientSecret), refreshTokenStartsWith1slash: this.cfg.refreshToken.startsWith('1//'), refreshTokenLength: this.cfg.refreshToken.length, address: this.cfg.address || 'missing' };
+  }
+
   /** For /api/health: can we get a Gmail access token? Returns "ok" or the reason. */
   async check(): Promise<string> {
     if (!this.cfg.refreshToken) return 'GMAIL_REFRESH_TOKEN is not set';

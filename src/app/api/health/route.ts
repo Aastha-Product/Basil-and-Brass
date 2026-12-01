@@ -14,6 +14,7 @@ export async function GET() {
     // Only checks the key is set: calling Gemini here would use up the free quota. Its last error, if any, is shown.
     Promise.resolve(G.geminiKey() ? (G.lastGeminiError ? `key set; last error: ${G.lastGeminiError}` : 'ok (key set)') : 'Gemini key is not set'),
   ]);
+  const gmailSettings = gmail === 'ok' ? undefined : new GmailGateway().fingerprint();
   const ok = database === 'ok' && gmail === 'ok' && gemini.startsWith('ok');
-  return NextResponse.json({ ok, database, gmail, gemini, commit: process.env.VERCEL_GIT_COMMIT_SHA ?? 'local' }, { status: ok ? 200 : 503 });
+  return NextResponse.json({ ok, database, gmail, gmailSettings, gemini, commit: process.env.VERCEL_GIT_COMMIT_SHA ?? 'local' }, { status: ok ? 200 : 503 });
 }
