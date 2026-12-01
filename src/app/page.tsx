@@ -33,13 +33,13 @@ export default function Dashboard() {
   return (
     <main>
       <h1>{hour < 12 ? 'Good morning.' : hour < 17 ? 'Good afternoon.' : 'Good evening.'}</h1>
-      <p className="muted">{t.awaiting ? `The desk is chasing ${t.awaiting} guest${t.awaiting > 1 ? 's' : ''} so you don't have to.` : t.liveEvents ? 'Every guest has replied.' : 'No live events. Upload a guest list to start one.'}</p>
+      <p className="lead">{t.awaiting ? `The desk is chasing ${t.awaiting} guest${t.awaiting > 1 ? 's' : ''} so you don't have to.` : t.liveEvents ? 'Every guest has replied.' : 'No live events. Upload a guest list to start one.'}</p>
 
       <div className="grid">
         <div className="card stat"><div className="n">{t.invited}</div><div className="l">Guests invited · {t.liveEvents} live event{t.liveEvents === 1 ? '' : 's'}</div></div>
         <div className="card stat"><div className="n">{t.seats} / {t.capacity}</div><div className="l">Seats committed · {t.total ? Math.round((100 * t.replied) / t.total) : 0}% replied</div></div>
-        <div className="card stat"><div className="n">{t.awaiting}</div><div className="l">Awaiting reply</div></div>
-        <div className="card stat"><div className="n">{d.attention.length}</div><div className="l">Needs your call</div></div>
+        <div className="card stat warn"><div className="n">{t.awaiting}</div><div className="l">Awaiting reply</div></div>
+        <div className={`card stat ${d.attention.length ? 'bad' : ''}`}><div className="n">{d.attention.length}</div><div className="l">Needs your call</div></div>
         <div className="card stat"><div className="n">{t.headcountsDelivered}</div><div className="l">Final headcounts delivered</div></div>
       </div>
 
@@ -49,9 +49,9 @@ export default function Dashboard() {
           {live.length === 0 && <div className="card muted">No live events. <a href="/new">Start one →</a></div>}
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))' }}>
             {live.map((e: any) => (
-              <a key={e.runId} href={`/events/${encodeURIComponent(e.eventId)}`} className="card" style={{ textDecoration: 'none', color: 'inherit' }}>
-                <div><span className="pill">{e.eventId}</span> <span className="pill grey">collecting RSVPs</span></div>
-                <div style={{ fontWeight: 700, margin: '6px 0' }}>{e.name}</div>
+              <a key={e.runId} href={`/events/${encodeURIComponent(e.eventId)}`} className="card event-card" style={{ textDecoration: 'none', color: 'inherit' }}>
+                <div className="top-line"><span className="pill">{e.eventId}</span><span className="pill grey">● collecting RSVPs</span></div>
+                <div className="title">{e.name}</div>
                 <div className="bar"><i style={{ width: `${Math.min(100, (100 * e.counts.seats) / e.capacity)}%` }} /></div>
                 <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>
                   {e.counts.seats} of {e.capacity} seats · {e.counts.attending} attending · {e.counts.awaiting} awaiting{e.counts.vipSilent.length ? ` · ${e.counts.vipSilent.length} VIP silent` : ''}
@@ -67,9 +67,9 @@ export default function Dashboard() {
             {d.feed.map((f: any, i: number) => (
               <div className="row" key={i}>
                 <div className="muted" style={{ fontSize: 12 }}>{f.eventId} · {f.guestId} · {f.name} · {fmt(f.at)}</div>
-                <div>“{f.words || '(empty reply)'}”</div>
+                <div className="quote">“{f.words || '(empty reply)'}”</div>
                 {f.ourReply
-                  ? <div style={{ marginTop: 4 }}><span className="pill">The desk</span> {f.ourReply} <span className="muted">({f.ourReplyStatus})</span></div>
+                  ? <div className="desk"><b>The desk:</b> {f.ourReply} <span className="muted">({f.ourReplyStatus})</span></div>
                   : <div className="muted" style={{ marginTop: 4, fontSize: 13 }}>{f.note ?? 'being read…'}</div>}
               </div>
             ))}
@@ -101,7 +101,7 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
-      <p className="muted" style={{ fontSize: 12, marginTop: 24 }}>Updates every 10 seconds · build {String(d.commit).slice(0, 7)}</p>
+      <p className="foot">Updates every 10 seconds · build {String(d.commit).slice(0, 7)}</p>
     </main>
   );
 }

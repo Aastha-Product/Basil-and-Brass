@@ -52,7 +52,7 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
       <div className="grid" style={{ marginTop: 12 }}>
         <div className="card stat"><div className="n">{c.total ? Math.round((100 * c.replied) / c.total) : 0}%</div><div className="l">Replied ({c.replied} of {c.total})</div></div>
         <div className="card stat"><div className="n">{c.attending}</div><div className="l">Attending · {c.seats} of {run.capacity} seats</div></div>
-        <div className="card stat"><div className="n">{c.awaiting}</div><div className="l">Awaiting</div></div>
+        <div className="card stat warn"><div className="n">{c.awaiting}</div><div className="l">Awaiting</div></div>
         <div className="card stat"><div className="n">{c.clarifying}</div><div className="l">Clarifying</div></div>
         <div className="card stat"><div className="n">{c.out}</div><div className="l">Declined / out</div></div>
         {run.status === 'CLOSED' && <div className="card stat"><div className="n">{c.waitlisted}</div><div className="l">Waitlisted</div></div>}
@@ -76,7 +76,7 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
                 <td><span className={`pill ${pillFor(g.state)}`}>{g.state}</span>{g.remindersSent > 0 && <div className="muted" style={{ fontSize: 12 }}>{g.remindersSent} reminder{g.remindersSent > 1 ? 's' : ''}</div>}</td>
                 <td>{g.finalStatus ? g.seats : g.answer === 'YES' ? 1 + g.plusOnes : 0}</td>
                 <td>{g.dietary.length ? g.dietary.join(', ') : '—'}</td>
-                <td style={{ maxWidth: 260 }}>{g.theirWords ? <>“{g.theirWords}”<div className="muted" style={{ fontSize: 12 }}>{fmt(g.repliedAt)}</div></> : <span className="muted">No reply yet</span>}</td>
+                <td style={{ maxWidth: 260 }}>{g.theirWords ? <><span className="quote">“{g.theirWords}”</span><div className="muted" style={{ fontSize: 12 }}>{fmt(g.repliedAt)}</div></> : <span className="muted">No reply yet</span>}</td>
                 <td style={{ maxWidth: 240 }}>
                   {g.ourReply ? (
                     <>
