@@ -121,6 +121,16 @@ a.card:active{transform:scale(.99)}
 .card.add-card .addguest{grid-template-columns:1fr}
 @media (min-width:980px){.events-add .addguest{grid-template-columns:1fr 1.3fr auto auto;align-items:end}}
 
+/* ---------- caterer card ---------- */
+.caterer{border-color:rgba(224,184,103,.35);background:linear-gradient(160deg,rgba(224,184,103,.07),transparent 50%),var(--card)}
+.cat-facts{display:flex;gap:12px;flex-wrap:wrap}.cat-facts>div{flex:1;min-width:120px;background:var(--card-2);border-radius:14px;padding:10px 14px;display:flex;flex-direction:column;gap:2px}.cat-facts b{font:500 26px 'Fraunces',Georgia,serif;color:var(--brass)}
+table.menu td{padding:6px 4px;border-bottom:1px solid var(--line)}table.menu th{padding:8px 4px}
+table.menu input,.cat-grid input,.cat-grid textarea{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--card-2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
+table.menu input:focus,.cat-grid input:focus,.cat-grid textarea:focus{border-color:var(--brass);box-shadow:0 0 0 3px rgba(224,184,103,.18)}
+.icon-btn{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:8px;width:30px;height:30px;cursor:pointer;transition:all .15s ease}.icon-btn:hover{color:var(--coral);border-color:var(--coral)}.icon-btn:active{transform:scale(.9)}
+.cat-grid{display:grid;grid-template-columns:1fr 1.4fr;gap:12px;margin-top:14px}.cat-grid label{display:grid;gap:6px;font-size:12px;color:var(--muted);letter-spacing:.04em}
+@media (max-width:700px){.cat-grid{grid-template-columns:1fr}}
+
 /* ---------- dashboard ---------- */
 .hero{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-top:20px;padding:28px 28px 26px;border-radius:24px;border:1px solid rgba(224,184,103,.25);
  background:radial-gradient(600px 220px at 85% 0%,rgba(224,184,103,.18),transparent 70%),radial-gradient(500px 220px at 0% 100%,rgba(111,211,154,.10),transparent 70%),linear-gradient(160deg,#152a1f,#0f1d16)}

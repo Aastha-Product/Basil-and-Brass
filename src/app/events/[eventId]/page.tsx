@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { AddGuest, Bar, Outcomes, Ring, SeatPlan, fmtIST, mmss, timeIST } from '../../ui';
+import CatererCard from './CatererCard';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const STATUS_PILL: Record<string, string> = { ATTENDING: '', 'ATTENDING (pending seating)': '', WAITLISTED: 'warn', CLARIFYING: 'blue', AWAITING: 'bad', NO_REPLY: 'bad', DECLINED: 'grey', 'OPTED OUT': 'grey', 'UNCLEAR (not attending)': 'grey' };
@@ -109,7 +110,8 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
             <h1 style={{ margin: '0 0 6px' }}>Headcount ready</h1>
             <p className="muted" style={{ margin: '0 0 16px' }}>{c.attending} guests + {Math.max(0, c.seats - c.attending)} plus-ones. Emailed to {run.hostEmail}. Check it, then pass it to the caterer yourself: the desk never contacts the caterer.</p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <button className="btn" onClick={() => { navigator.clipboard?.writeText(caterer); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? 'Copied ✓' : 'Copy for caterer'}</button>
+              <a className="btn" href="#caterer">Send plan to caterer</a>
+              <button className="btn ghost" onClick={() => { navigator.clipboard?.writeText(caterer); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? 'Copied ✓' : 'Copy for caterer'}</button>
               <a className="btn ghost" href={`data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`} download={`${run.eventId}-headcount.csv`}>Download CSV</a>
               <a className="btn ghost" href={`/api/events/${run.runId}/report`} target="_blank" rel="noreferrer">Plain-text report</a>
             </div>
@@ -192,6 +194,8 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
           {closed && <div style={{ marginTop: 14 }}><Outcomes parts={[{ label: 'attending', value: c.attending, color: 'var(--green)' }, { label: 'waitlisted', value: c.waitlisted, color: 'var(--brass)' }, { label: 'declined', value: c.out, color: '#5d6b61' }, { label: 'no reply', value: guests.filter((g: any) => g.finalStatus === 'NO_REPLY').length, color: 'var(--coral)' }]} /></div>}
         </div>
       </div>
+
+      {closed && <div style={{ marginTop: 16 }} id="caterer"><CatererCard run={run} total={c.seats} diet={view.diet as [string, number][]} /></div>}
 
       {/* Final details */}
       {closed && (
