@@ -222,3 +222,18 @@ describe('engine', () => {
     expect(finalEmail(gateway)[0].text).toContain('G002 | WAITLISTED | 0');
   });
 });
+
+describe('reserved test addresses (live app)', () => {
+  it('records but never sends to example.com, and still closes the event with a final headcount', async () => {
+    const { deps, gateway, advance, store } = setup();
+    deps.skipTestAddresses = true;
+    const run = await startRun(deps, EV({ hostEmail: 'host@example.com' }), [G('G001', 'Neha', 'neha.joshi@example.com', true), G('G002', 'Ravi', 'ravi@x.com')]);
+    expect(gateway.sent.map((s) => s.to)).toEqual(['ravi@x.com']);
+    for (let i = 0; i < 50; i++) { advance(1); await tick(deps); }
+    expect(gateway.sent.every((s) => !s.to.endsWith('example.com'))).toBe(true);
+    const out = await store.listOutbound(run.runId);
+    expect(out.find((o) => o.key === 'G001:INVITE')!.status).toBe('skipped_test_address');
+    expect(out.find((o) => o.key === 'FINAL')!.status).toBe('skipped_test_address');
+    expect((await store.getRun(run.runId))!.status).toBe('CLOSED');
+  });
+});

@@ -1,0 +1,127 @@
+import { stripQuoted } from './gemini';
+import type { Store } from './store';
+import type { GuestRow, InboundRow, OutboundRow, RunRow } from './types';
+
+/** Plain-language status of one guest, used on the dashboard and the event page. */
+export function guestState(g: GuestRow, run: RunRow): string {
+  if (g.finalStatus) return g.finalStatus;
+  if (g.answer === 'YES') return 'ATTENDING (pending seating)';
+  if (g.answer === 'NO') return 'DECLINED';
+  if (g.answer === 'OPT_OUT') return 'OPTED OUT';
+  if (g.answer === 'CLARIFYING') return 'CLARIFYING';
+  if (g.answer === 'UNCLEAR_FINAL') return 'UNCLEAR (not attending)';
+  return run.status === 'CLOSED' ? 'NO_REPLY' : 'AWAITING';
+}
+
+const REPLY_ORDER = ['CONFIRM', 'WAITLIST', 'CLARIFY', 'REMINDER_2', 'REMINDER_1', 'INVITE'];
+const label: Record<string, string> = {
+  INVITE: 'Invitation', REMINDER_1: 'Reminder 1', REMINDER_2: 'Reminder 2', CLARIFY: 'Clarifying question',
+  CONFIRM: 'Confirmation of their reply', WAITLIST: 'Waitlist notice', FINAL: 'Final headcount', ESCALATION: 'VIP escalation',
+};
+const statusText = (o: OutboundRow) =>
+  o.status === 'sent' ? 'sent' : o.status === 'skipped_test_address' ? 'not sent: test address' : o.status === 'failed' ? `failed (attempt ${o.attempts} of 3)` : o.status;
+
+export function counts(run: RunRow, guests: GuestRow[]) {
+  const by = (f: (g: GuestRow) => boolean) => guests.filter(f).length;
+  const attendingGuests = guests.filter((g) => (g.finalStatus ? g.finalStatus === 'ATTENDING' : g.answer === 'YES'));
+  return {
+    invited: by((g) => g.invited),
+    total: guests.length,
+    replied: by((g) => g.answer !== 'NONE'),
+    attending: attendingGuests.length,
+    seats: attendingGuests.reduce((n, g) => n + (g.finalStatus ? g.seats : 1 + g.plusOnes), 0),
+    capacity: run.capacity,
+    awaiting: by((g) => g.answer === 'NONE'),
+    clarifying: by((g) => g.answer === 'CLARIFYING'),
+    out: by((g) => ['NO', 'OPT_OUT', 'UNCLEAR_FINAL'].includes(g.answer)),
+    waitlisted: by((g) => g.finalStatus === 'WAITLISTED'),
+    vipSilent: guests.filter((g) => g.vip && g.answer === 'NONE').map((g) => ({ guestId: g.guestId, name: g.name })),
+  };
+}
+
+const runView = (r: RunRow) => ({
+  runId: r.runId, eventId: r.eventId, name: r.name, status: r.status, capacity: r.capacity, hostEmail: r.hostEmail,
+  reminderGapMin: r.reminderGapMin, windowMin: r.windowMin, createdAt: r.createdAt, closesAt: r.closesAt, finalSentAt: r.finalSentAt,
+});
+
+/** Everything the event page shows. */
+export async function eventDetail(store: Store, run: RunRow) {
+  const [guests, outbound, inbound, audit] = await Promise.all([
+    store.listGuests(run.runId), store.listOutbound(run.runId), store.listInbound(run.runId), store.listAudit(run.runId),
+  ]);
+  const lastReply = (id: string) => inbound.filter((i) => i.guestId === id).sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime())[0];
+  const ourReply = (id: string) => {
+    const mine = outbound.filter((o) => o.guestId === id);
+    for (const k of REPLY_ORDER) {
+      const o = mine.filter((x) => x.kind === k).pop();
+      if (o) return { kind: label[k] ?? k, subject: o.subject, body: o.body, status: statusText(o) };
+    }
+    return null;
+  };
+  return {
+    run: runView(run),
+    counts: counts(run, guests),
+    guests: guests.sort((a, b) => a.order - b.order).map((g) => {
+      const r = lastReply(g.guestId);
+      return {
+        guestId: g.guestId, name: g.name, email: g.email, vip: g.vip, state: guestState(g, run), answer: g.answer,
+        plusOnes: g.plusOnes, dietary: g.dietary, seats: g.seats, finalStatus: g.finalStatus, remindersSent: g.remindersSent,
+        theirWords: r ? stripQuoted(r.body).slice(0, 400) : null, repliedAt: r?.receivedAt ?? null,
+        ourReply: ourReply(g.guestId),
+      };
+    }),
+    hostEmails: outbound.filter((o) => o.kind === 'FINAL' || o.kind === 'ESCALATION').map((o) => ({ kind: label[o.kind], to: o.to, subject: o.subject, body: o.body, status: statusText(o) })),
+    activity: audit.slice(-60).reverse(),
+    emailsSent: outbound.filter((o) => o.status === 'sent').length,
+    emailsFailed: outbound.filter((o) => o.status === 'failed').length,
+  };
+}
+
+/** The home dashboard: recent events, what needs the host, and the reply feed. */
+export async function dashboard(store: Store) {
+  const runs = await store.listRecentRuns(20);
+  const events: Array<ReturnType<typeof runView> & { counts: ReturnType<typeof counts> }> = [];
+  const attention: { kind: string; eventId: string; text: string }[] = [];
+  const feed: { eventId: string; guestId: string; name: string; at: Date; words: string; note: string | null; ourReply: string | null; ourReplyStatus: string | null }[] = [];
+
+  for (const run of runs) {
+    const [guests, inbound, outbound] = await Promise.all([store.listGuests(run.runId), store.listInbound(run.runId), store.listOutbound(run.runId)]);
+    const c = counts(run, guests);
+    events.push({ ...runView(run), counts: c });
+    for (const v of c.vipSilent) {
+      attention.push(run.status === 'RUNNING'
+        ? { kind: 'VIP silent', eventId: run.eventId, text: `${v.name} (${v.guestId}) hasn't replied. If they stay silent, the host gets an escalation email when RSVPs close.` }
+        : { kind: 'VIP escalated', eventId: run.eventId, text: `${v.name} (${v.guestId}) never replied, so they are not counted. The escalation email went to the host.` });
+    }
+    if (run.status === 'RUNNING' && c.clarifying) attention.push({ kind: 'Clarifying', eventId: run.eventId, text: `${c.clarifying} guest(s) were asked to clarify an unclear reply.` });
+    const failed = outbound.filter((o) => o.status === 'failed').length;
+    if (failed) attention.push({ kind: 'Email failed', eventId: run.eventId, text: `${failed} email(s) failed to send. Open the event to see why.` });
+
+    const byId = new Map(guests.map((g) => [g.guestId, g]));
+    for (const m of inbound.filter((i: InboundRow) => i.guestId)) {
+      const g = byId.get(m.guestId!);
+      const reply = outbound.find((o) => o.key === `${m.guestId}:CONFIRM:${m.id}`) ?? (m.note?.startsWith('unclear: asked') ? outbound.find((o) => o.key === `${m.guestId}:CLARIFY`) : undefined);
+      feed.push({
+        eventId: run.eventId, guestId: m.guestId!, name: g?.name ?? m.guestId!, at: m.receivedAt, words: stripQuoted(m.body).slice(0, 300), note: m.note,
+        ourReply: reply ? reply.body.split('\n').filter(Boolean).slice(1, 6).join(' ').slice(0, 300) : null, ourReplyStatus: reply ? statusText(reply) : null,
+      });
+    }
+  }
+  feed.sort((a, b) => b.at.getTime() - a.at.getTime());
+  const live = events.filter((e) => e.status === 'RUNNING');
+  return {
+    totals: {
+      liveEvents: live.length,
+      invited: live.reduce((n, e) => n + e.counts.invited, 0),
+      attending: live.reduce((n, e) => n + e.counts.attending, 0),
+      seats: live.reduce((n, e) => n + e.counts.seats, 0),
+      capacity: live.reduce((n, e) => n + e.counts.capacity, 0),
+      awaiting: live.reduce((n, e) => n + e.counts.awaiting, 0),
+      replied: live.reduce((n, e) => n + e.counts.replied, 0),
+      total: live.reduce((n, e) => n + e.counts.total, 0),
+      headcountsDelivered: events.filter((e) => e.finalSentAt).length,
+    },
+    events, attention, feed: feed.slice(0, 15),
+    commit: process.env.VERCEL_GIT_COMMIT_SHA ?? 'local',
+  };
+}

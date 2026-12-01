@@ -20,7 +20,11 @@ export interface Store {
   tryLock(runId: string, now: Date, until: Date): Promise<boolean>;
   unlock(runId: string): Promise<void>;
   audit(runId: string, kind: string, detail: Record<string, unknown>, at: Date): Promise<void>;
+  listRecentRuns(limit: number): Promise<RunRow[]>;
+  listAudit(runId: string): Promise<AuditRow[]>;
 }
+
+export interface AuditRow { kind: string; detail: Record<string, unknown>; at: Date }
 
 export class MemoryStore implements Store {
   runs = new Map<string, RunRow>();
@@ -97,5 +101,11 @@ export class MemoryStore implements Store {
   }
   async audit(runId: string, kind: string, detail: Record<string, unknown>, at: Date) {
     this.auditLog.push({ runId, kind, detail, at });
+  }
+  async listRecentRuns(limit: number) {
+    return [...this.runs.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit);
+  }
+  async listAudit(runId: string) {
+    return this.auditLog.filter((a) => a.runId === runId).map(({ kind, detail, at }) => ({ kind, detail, at }));
   }
 }

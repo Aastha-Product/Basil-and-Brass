@@ -11,7 +11,16 @@ export interface Deps {
   gateway: EmailGateway;
   parser: ReplyParser;
   now: () => Date;
+  /** Live app only: never email reserved test domains (example.com, *.test, ...); record the email as not sent. */
+  skipTestAddresses?: boolean;
 }
+
+/** An outbound row that needs no more attempts: sent, or deliberately not sent to a test address. */
+const done = (status?: string) => status === 'sent' || status === 'skipped_test_address';
+
+/** Domains that can never receive mail (RFC 2606 / 6761). */
+export const isTestAddress = (email: string) =>
+  /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|example|test|invalid|localhost)$/i.test(email.trim());
 
 const MAX_ATTEMPTS = 3;
 const LOCK_MS = 55_000;
@@ -73,11 +82,16 @@ async function sendOne(
   if (!allowed.has(o.to.toLowerCase())) throw new Error(`blocked: ${o.to} is not a guest or the host of this event`);
   if (!o.subject.startsWith(`[${run.eventId}]`)) throw new Error('every subject must start with the event ID');
   const existing = await deps.store.getOutbound(run.runId, o.key);
-  if (existing && (existing.status === 'sent' || existing.attempts >= MAX_ATTEMPTS)) return 'skipped';
+  if (existing && (done(existing.status) || existing.attempts >= MAX_ATTEMPTS)) return 'skipped';
   const base = {
     runId: run.runId, key: o.key, kind: o.kind, guestId: o.guestId, to: o.to, subject: o.subject, body: o.text,
     attempts: (existing?.attempts ?? 0) + 1, providerId: null as string | null, error: null as string | null,
   };
+  if (deps.skipTestAddresses && isTestAddress(o.to)) {
+    // Recorded (so the flow carries on and the status page shows it) but never handed to Gmail.
+    await deps.store.saveOutbound({ ...base, status: 'skipped_test_address', error: 'reserved test domain: cannot receive mail' });
+    return 'sent';
+  }
   await deps.store.saveOutbound({ ...base, status: 'queued' });
   try {
     const r = await deps.gateway.send({ to: o.to, subject: o.subject, text: o.text, replyTo: o.replyTo });
@@ -122,7 +136,7 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
       await Promise.all(
         toInvite.slice(i, i + CHUNK).map(async (g) => {
           const res = await mailGuest(deps, run, allowed, g, `${g.guestId}:INVITE`, 'INVITE', T.invite(run, g));
-          if (res === 'sent' || (res === 'skipped' && (await store.getOutbound(runId, `${g.guestId}:INVITE`))?.status === 'sent')) {
+          if (res === 'sent' || (res === 'skipped' && done((await store.getOutbound(runId, `${g.guestId}:INVITE`))?.status))) {
             g.invited = true;
             await store.updateGuest(runId, g.guestId, { invited: true });
           }
@@ -210,7 +224,7 @@ async function closeRun(deps: Deps, run: RunRow, guests: GuestRow[], allowed: Se
     await mailGuest(deps, run, allowed, g, `${g.guestId}:WAITLIST`, 'WAITLIST', T.waitlist(run, g));
   }
   const finalRow = await store.getOutbound(run.runId, 'FINAL');
-  if (finalRow?.status === 'sent') {
+  if (done(finalRow?.status)) {
     const at = deps.now();
     await store.updateRun(run.runId, { status: 'CLOSED', finalSentAt: at });
     await store.audit(run.runId, 'run_closed', { totalHeadcount: alloc.totalHeadcount }, at);

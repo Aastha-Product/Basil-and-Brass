@@ -53,7 +53,7 @@ export interface OutboundRow {
   to: string;
   subject: string;
   body: string;
-  status: 'queued' | 'sent' | 'failed';
+  status: 'queued' | 'sent' | 'failed' | 'skipped_test_address';
   attempts: number;
   providerId: string | null;
   error: string | null;
