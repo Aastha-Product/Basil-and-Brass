@@ -2,12 +2,21 @@
 
 Upload an Excel file (sheets `Guests`, `Event`) and the system emails guests, reads free-text replies, applies capacity, and emails the host a final headcount.
 
+## Live links (no login)
+- Dashboard: https://basil-and-brass.vercel.app (live events, what needs the host, every guest reply next to the desk's answer)
+- New event (upload): https://basil-and-brass.vercel.app/new (template download on the page)
+- Event page: https://basil-and-brass.vercel.app/events/EV-01 (guests, their words, our reply, emails to the host, activity log)
+- System check: https://basil-and-brass.vercel.app/api/health (database, Gmail and Gemini status; never shows secret values)
+
 ## How it works
 - `POST /api/events` validates the file. Invalid file: host emailed if a valid host email exists, **no guest is emailed**, HTTP 422 lists every problem.
 - `/api/tick` runs every minute (idempotent, locked per run): invites, reminders (max 2, spaced `reminder_gap_minutes`), replies, clarification (max 1), close at window end.
 - Gemini only extracts intent / plus-ones / dietary from reply text as JSON. Code does validation, state, seating and email wording. Low confidence or vague party size means one clarifying email.
 - Seating: VIPs first, then reply order; plus-ones take seats; whole party seated or waitlisted. Waitlisted guests get a notice. Host gets `[EV-01] Final headcount` and `[EV-01] ESCALATION [G004]` for silent VIPs (not counted). The caterer is never emailed (recipient allowlist = guests + host).
 - Every subject starts with `[EVENT_ID]`.
+- Every clear "yes" gets a confirmation reply; an unclear reply gets one clarifying question; declines and opt-outs get nothing more.
+- Addresses on a reserved test domain (example.com, *.test, ...) are recorded but never emailed (the template uses them).
+- An event whose invitations can never be sent is stopped automatically, so the event ID can be uploaded again.
 
 ## Setup
 1. Neon: create a project, open its SQL editor, run `db/schema.sql`. Copy the pooled connection string into `DATABASE_URL`.
