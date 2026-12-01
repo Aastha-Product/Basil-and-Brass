@@ -54,7 +54,9 @@ export function validateParse(raw: unknown): ReplyParse | null {
   };
 }
 
-export function geminiParser(apiKey = process.env.GEMINI_API_KEY, model = process.env.GEMINI_MODEL || 'gemini-3.8-flash'): ReplyParser {
+export const geminiKey = () => process.env.GEMINI_API_KEY || process.env.Gemini_API || process.env.GEMINI_API;
+
+export function geminiParser(apiKey = geminiKey(), model = process.env.GEMINI_MODEL || 'gemini-3.8-flash'): ReplyParser {
   return async (text: string) => {
     if (!apiKey) return null;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
