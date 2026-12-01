@@ -79,29 +79,37 @@ export async function eventDetail(store: Store, run: RunRow) {
 
 /** The home dashboard: recent events, what needs the host, and the reply feed. */
 export async function dashboard(store: Store) {
-  const runs = await store.listRecentRuns(20);
-  const events: Array<ReturnType<typeof runView> & { counts: ReturnType<typeof counts> }> = [];
-  const attention: { kind: string; eventId: string; text: string }[] = [];
-  const feed: { eventId: string; guestId: string; name: string; at: Date; words: string; note: string | null; ourReply: string | null; ourReplyStatus: string | null }[] = [];
+  const runs = await store.listRecentRuns(50); // every past run stays listed (nothing is deleted)
+  const events: Array<ReturnType<typeof runView> & { counts: ReturnType<typeof counts>; outcome: { attending: number; waitlisted: number; declined: number; noReply: number }; diet: [string, number][] }> = [];
+  const attention: { kind: string; eventId: string; runId: string; text: string }[] = [];
+  const feed: { eventId: string; runId: string; guestId: string; name: string; at: Date; words: string; note: string | null; ourReply: string | null; ourReplyStatus: string | null }[] = [];
+  // "Needs your call" covers live events and the most recent finished one, not every old run.
+  const latestDone = runs.find((r) => r.status !== 'RUNNING')?.runId;
 
   for (const run of runs) {
     const [guests, inbound, outbound] = await Promise.all([store.listGuests(run.runId), store.listInbound(run.runId), store.listOutbound(run.runId)]);
     const c = counts(run, guests);
-    events.push({ ...runView(run), counts: c });
-    for (const v of c.vipSilent) {
-      attention.push(run.status === 'RUNNING'
-        ? { kind: 'VIP silent', eventId: run.eventId, text: `${v.name} (${v.guestId}) hasn't replied. If they stay silent, the host gets an escalation email when RSVPs close.` }
-        : { kind: 'VIP escalated', eventId: run.eventId, text: `${v.name} (${v.guestId}) never replied, so they are not counted. The escalation email went to the host.` });
+    const fin = (s: string) => guests.filter((g) => g.finalStatus === s).length;
+    const diet = new Map<string, number>();
+    for (const g of guests) if (g.finalStatus ? g.finalStatus === 'ATTENDING' : g.answer === 'YES') for (const x of g.dietary) diet.set(x, (diet.get(x) ?? 0) + 1);
+    events.push({ ...runView(run), counts: c, outcome: { attending: fin('ATTENDING'), waitlisted: fin('WAITLISTED'), declined: fin('DECLINED'), noReply: fin('NO_REPLY') }, diet: [...diet.entries()].sort((a, b) => b[1] - a[1]) });
+    const relevant = run.status === 'RUNNING' || run.runId === latestDone;
+    if (relevant) {
+      for (const v of c.vipSilent) {
+        attention.push(run.status === 'RUNNING'
+          ? { kind: 'VIP silent', eventId: run.eventId, runId: run.runId, text: `${v.name} (${v.guestId}) hasn't replied. If they stay silent, the host gets an escalation email when RSVPs close.` }
+          : { kind: 'VIP escalated', eventId: run.eventId, runId: run.runId, text: `${v.name} (${v.guestId}) never replied, so they are not counted. The escalation email went to the host.` });
+      }
+      if (run.status === 'RUNNING' && c.clarifying) attention.push({ kind: 'Clarifying', eventId: run.eventId, runId: run.runId, text: `${c.clarifying} guest(s) were asked to clarify an unclear reply.` });
+      const failed = outbound.filter((o) => o.status === 'failed').length;
+      if (failed) attention.push({ kind: 'Email failed', eventId: run.eventId, runId: run.runId, text: `${failed} email(s) failed to send. Open the event to see why.` });
     }
-    if (run.status === 'RUNNING' && c.clarifying) attention.push({ kind: 'Clarifying', eventId: run.eventId, text: `${c.clarifying} guest(s) were asked to clarify an unclear reply.` });
-    const failed = outbound.filter((o) => o.status === 'failed').length;
-    if (failed) attention.push({ kind: 'Email failed', eventId: run.eventId, text: `${failed} email(s) failed to send. Open the event to see why.` });
 
     const byId = new Map(guests.map((g) => [g.guestId, g]));
     const bouncedIds = new Set(inbound.filter((i) => i.guestId && String(i.note ?? '').startsWith('bounce')).map((i) => i.guestId!));
-    for (const id of bouncedIds) {
+    if (relevant) for (const id of bouncedIds) {
       const g = guests.find((x) => x.guestId === id);
-      attention.push({ kind: 'Email bounced', eventId: run.eventId, text: `${g?.name || id} (${id}): ${g?.email ?? 'this address'} could not receive mail. Check the address; the desk stopped emailing it.` });
+      attention.push({ kind: 'Email bounced', eventId: run.eventId, runId: run.runId, text: `${g?.name || id} (${id}): ${g?.email ?? 'this address'} could not receive mail. Check the address; the desk stopped emailing it.` });
     }
     for (const m of inbound.filter((i: InboundRow) => i.guestId && !String(i.note ?? '').startsWith('bounce'))) {
       const g = byId.get(m.guestId!);
@@ -110,7 +118,7 @@ export async function dashboard(store: Store) {
       // The opening of the desk's answer (skip the greeting and the bullet list).
       const gist = reply ? reply.body.split('\n').map((l) => l.trim()).filter((l) => l && !/^(hello|hi|dear)\b/i.test(l) && !l.startsWith('-')).slice(0, 2).join(' ').slice(0, 260) : null;
       feed.push({
-        eventId: run.eventId, guestId: m.guestId!, name: g?.name ?? m.guestId!, at: m.receivedAt, words: stripQuoted(m.body).slice(0, 300), note: m.note,
+        eventId: run.eventId, runId: run.runId, guestId: m.guestId!, name: g?.name ?? m.guestId!, at: m.receivedAt, words: stripQuoted(m.body).slice(0, 300), note: m.note,
         ourReply: gist, ourReplyStatus: reply ? statusText(reply) : null,
       });
     }

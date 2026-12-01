@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { AddGuest, Ring, mmss, timeIST } from './ui';
+import { AddGuest, Ring, fmtIST, mmss, timeIST } from './ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -71,6 +71,7 @@ export default function Dashboard() {
   const live = d.events.filter((e: any) => e.status === 'RUNNING').sort((a: any, b: any) => new Date(a.closesAt ?? 0).getTime() - new Date(b.closesAt ?? 0).getTime());
   const past = d.events.filter((e: any) => e.status !== 'RUNNING');
   const next = live[0];
+  const last = past[0]; // newest finished run (runs come newest first)
   const others = live.slice(1);
   const delivered = past.filter((e: any) => e.finalSentAt);
   const seatedAll = delivered.reduce((n: number, e: any) => n + e.counts.seats, 0);
@@ -130,7 +131,7 @@ export default function Dashboard() {
         <div>
           {/* Closing next / empty state */}
           {next ? (
-            <a href={`/events/${encodeURIComponent(next.eventId)}`} className="card glow next-card">
+            <a href={`/events/${next.runId}`} className="card glow next-card">
               <Ring value={next.counts.seats} max={next.capacity} size={168} stroke={15} color="var(--brass)">
                 <div><div style={{ font: "500 44px/1 'Fraunces',Georgia,serif" }}>{next.counts.seats}</div><div className="muted" style={{ fontSize: 12 }}>of {next.capacity} seats</div></div>
               </Ring>
@@ -150,6 +151,30 @@ export default function Dashboard() {
                 </div>
               </div>
             </a>
+          ) : last ? (
+            // No live event: the most recent event stays here, with its results, until a new one starts.
+            <div className="card glow next-card latest-card">
+              <Ring value={last.counts.seats} max={last.capacity} size={168} stroke={15} color={last.finalSentAt ? 'var(--green)' : '#5d6b61'}>
+                <div><div style={{ font: "500 44px/1 'Fraunces',Georgia,serif" }}>{last.counts.seats}</div><div className="muted" style={{ fontSize: 12 }}>of {last.capacity} seats</div></div>
+              </Ring>
+              <div style={{ flex: '1 1 260px' }}>
+                <div className="kicker" style={{ color: 'var(--green)' }}>Latest event · {last.eventId} · {last.finalSentAt ? `closed ${fmtIST(last.finalSentAt)}` : last.status === 'SUPERSEDED' ? 'replaced by a newer upload' : 'stopped'}</div>
+                <div style={{ font: "500 32px/1.15 'Fraunces',Georgia,serif", margin: '8px 0 4px' }}>{last.name}</div>
+                <div className="muted">Final headcount <b style={{ color: 'var(--ink)' }}>{last.counts.seats}</b> · reminders every {last.reminderGapMin} min · window {last.windowMin} min</div>
+                <div className="next-stats">
+                  <div className="mini"><b style={{ color: 'var(--green)' }}>{last.finalSentAt ? last.outcome.attending : last.counts.attending}</b><span>attending</span></div>
+                  <div className="mini"><b>{last.outcome.waitlisted}</b><span>waitlisted</span></div>
+                  <div className="mini"><b>{last.finalSentAt ? last.outcome.declined : last.counts.out}</b><span>declined</span></div>
+                  <div className="mini"><b>{last.finalSentAt ? last.outcome.noReply : last.counts.awaiting}</b><span>no reply</span></div>
+                </div>
+                <div className="muted" style={{ fontSize: 13.5, marginTop: 10 }}>Dietary: {last.diet.length ? last.diet.map(([k, v]: [string, number]) => `${k} ${v}`).join(' · ') : 'None'}</div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+                  <a className="btn" href={`/events/${last.runId}`}>View full results</a>
+                  {last.finalSentAt && <a className="btn ghost" href={`/events/${last.runId}#caterer`}>Caterer plan</a>}
+                  <a className="btn ghost" href="/new">+ Start a new event</a>
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="card glow quiet">
               <div className="flame" aria-hidden><i /></div>
@@ -163,7 +188,7 @@ export default function Dashboard() {
             <h2 className="sec">Also live</h2>
             <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(250px,1fr))' }}>
               {others.map((e: any) => (
-                <a key={e.runId} href={`/events/${encodeURIComponent(e.eventId)}`} className="card event-card">
+                <a key={e.runId} href={`/events/${e.runId}`} className="card event-card">
                   <div className="top-line"><span className="pill id">{e.eventId}</span><span className="muted" style={{ fontSize: 13 }}>closes {timeIST(e.closesAt)}</span></div>
                   <div className="title">{e.name}</div>
                   <div className="bar"><i style={{ width: `${Math.min(100, (100 * e.counts.seats) / e.capacity)}%` }} /></div>
@@ -218,7 +243,7 @@ export default function Dashboard() {
             <div style={{ marginTop: 12 }}>
               {d.attention.length === 0 && <div className="allclear"><Icon d={I.check} size={22} /> Nothing needs you right now.</div>}
               {d.attention.map((a: any, i: number) => (
-                <a key={i} href={`/events/${encodeURIComponent(a.eventId)}`} className={`alert ${a.kind === 'Email failed' || a.kind === 'Email bounced' ? 'bad' : ''}`}>
+                <a key={i} href={`/events/${a.runId}`} className={`alert ${a.kind === 'Email failed' || a.kind === 'Email bounced' ? 'bad' : ''}`}>
                   <span className="alert-ic"><Icon d={a.kind.startsWith('VIP') ? I.crown : I.warn} size={18} /></span>
                   <div><b>{a.kind} · {a.eventId}</b><div style={{ fontSize: 13.5, color: 'var(--muted)', margin: '2px 0' }}>{a.text}</div><span style={{ fontSize: 13, color: 'var(--brass)' }}>Open event →</span></div>
                 </a>
@@ -231,11 +256,11 @@ export default function Dashboard() {
             <h2>Past events</h2>
             {past.length === 0 && <div className="muted">None yet. Finished events and their headcounts appear here.</div>}
             {past.map((e: any) => (
-              <a key={e.runId} href={`/events/${encodeURIComponent(e.eventId)}`} className="past">
+              <a key={e.runId} href={`/events/${e.runId}`} className="past">
                 <Ring value={e.counts.seats} max={e.capacity} size={52} stroke={6} color={e.finalSentAt ? 'var(--green)' : '#5d6b61'}><span style={{ fontSize: 12, fontWeight: 700 }}>{e.counts.seats}</span></Ring>
                 <div style={{ minWidth: 0 }}>
                   <div><span className="pill id">{e.eventId}</span> <b>{e.name}</b></div>
-                  <div className="muted" style={{ fontSize: 13 }}>{e.finalSentAt ? `${e.counts.seats} of ${e.capacity} seats · ${e.counts.waitlisted} waitlisted · ${timeIST(e.finalSentAt)}` : e.status === 'SUPERSEDED' ? 'Replaced by a newer upload.' : 'Stopped: invitations could not be sent.'}</div>
+                  <div className="muted" style={{ fontSize: 13 }}>{e.finalSentAt ? `${e.counts.seats} of ${e.capacity} seats · ${e.counts.waitlisted} waitlisted · ${timeIST(e.finalSentAt)}` : e.status === 'SUPERSEDED' ? `Replaced by a newer upload · ${e.counts.replied} of ${e.counts.total} replied · ${timeIST(e.createdAt)}` : 'Stopped: invitations could not be sent.'}</div>
                 </div>
               </a>
             ))}
