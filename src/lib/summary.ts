@@ -141,3 +141,44 @@ export async function dashboard(store: Store) {
     commit: process.env.VERCEL_GIT_COMMIT_SHA ?? 'local',
   };
 }
+
+/** Everything the Events, Guests and Reports pages need, in one read. */
+export async function overview(store: Store) {
+  const runs = await store.listRecentRuns(100);
+  const latestDone = runs.find((r) => r.status !== 'RUNNING')?.runId;
+  const out = [];
+  for (const run of runs) {
+    const [guests, inbound, outbound] = await Promise.all([store.listGuests(run.runId), store.listInbound(run.runId), store.listOutbound(run.runId)]);
+    const c = counts(run, guests);
+    const real = inbound.filter((i) => i.guestId && !String(i.note ?? '').startsWith('bounce'));
+    const bounced = new Set(inbound.filter((i) => i.guestId && String(i.note ?? '').startsWith('bounce')).map((i) => i.guestId!));
+    const start = (run.firstEmailAt ?? run.createdAt).getTime();
+    const firstReply = new Map<string, InboundRow>();
+    const lastReply = new Map<string, InboundRow>();
+    for (const m of [...real].sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime())) {
+      if (!firstReply.has(m.guestId!)) firstReply.set(m.guestId!, m);
+      lastReply.set(m.guestId!, m);
+    }
+    const diet = new Map<string, number>();
+    for (const g of guests) if (g.finalStatus ? g.finalStatus === 'ATTENDING' : g.answer === 'YES') for (const x of g.dietary) diet.set(x, (diet.get(x) ?? 0) + 1);
+    const failed = outbound.filter((o) => o.status === 'failed').length;
+    const relevant = run.status === 'RUNNING' || run.runId === latestDone;
+    const needsYou = relevant && (c.vipSilent.length > 0 || (run.status === 'RUNNING' && c.clarifying > 0) || failed > 0 || bounced.size > 0);
+    out.push({
+      ...runView(run), counts: c, needsYou, failed,
+      remindersSent: outbound.filter((o) => (o.kind === 'REMINDER_1' || o.kind === 'REMINDER_2') && o.status === 'sent').length,
+      emailsSent: outbound.filter((o) => o.status === 'sent').length,
+      diet: [...diet.entries()].sort((a, b) => b[1] - a[1]),
+      guests: guests.sort((a, b) => a.order - b.order).map((g) => {
+        const f = firstReply.get(g.guestId); const l = lastReply.get(g.guestId);
+        return {
+          guestId: g.guestId, name: g.name, email: g.email, vip: g.vip, state: guestState(g, run), answer: g.answer, finalStatus: g.finalStatus,
+          plusOnes: g.plusOnes, seats: g.seats, dietary: g.dietary, remindersSent: g.remindersSent, bounced: bounced.has(g.guestId),
+          replyMins: f ? Math.max(0, (f.receivedAt.getTime() - start) / 60000) : null,
+          words: l ? stripQuoted(l.body).slice(0, 240) : null, repliedAt: l?.receivedAt ?? null,
+        };
+      }),
+    });
+  }
+  return { runs: out, commit: process.env.VERCEL_GIT_COMMIT_SHA ?? 'local' };
+}

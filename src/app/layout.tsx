@@ -1,3 +1,4 @@
+import Nav from './Nav';
 export const metadata = { title: 'Basil & Brass · Headcount Desk', description: 'Email RSVP desk: invites, reminders, replies, seating and the final headcount.' };
 
 // "Candlelight" (brief kit, Direction A): basil background, ivory text, brass accent.
@@ -188,7 +189,23 @@ h2.sec{margin:26px 0 12px}
 .promise li{display:flex;gap:10px;align-items:flex-start}.promise li svg{color:var(--green);flex:none;margin-top:2px}
 @media (max-width:700px){.hero{padding:22px 18px}.hero h1{font-size:34px}.hero-side{text-align:left;align-items:flex-start}.candles{display:none}.clock{font-size:26px}}
 @media (max-width:700px){h1{font-size:30px}.countdown{font-size:44px}.top{padding:10px 12px;flex-wrap:wrap}.top nav a{padding:6px 10px}.wrap{padding:8px 14px 40px}.step{font-size:11px}}
+.top nav a.on{background:var(--brass);color:#1b1408;font-weight:600}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0 14px}
+.search{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:9px 16px;min-width:240px;outline:none}.search:focus{border-color:var(--brass)}
+.event-row .title{font:500 20px/1.25 'Playfair Display',Georgia,serif}
+.event-row .meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:12.5px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.sticky{position:sticky;top:84px}
+.guest-row{display:flex;gap:12px;align-items:center;width:100%;background:transparent;border:0;border-radius:14px;padding:10px 12px;color:var(--ink);font:inherit;cursor:pointer;transition:background .15s ease}
+.guest-row:hover{background:var(--card-2)}.guest-row.on{background:var(--card-2);box-shadow:inset 3px 0 0 var(--brass)}
+.ellip{display:block;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.avatar.lg{width:52px;height:52px;font-size:18px}
+.hist{display:block;padding:12px;border:1px solid var(--line);border-radius:14px;margin-top:10px;color:inherit;text-decoration:none;transition:border-color .15s ease}.hist:hover{border-color:var(--brass)}
+pre.report{margin:12px 0 0;width:100%;background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:14px;font:13.5px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;color:var(--ink)}
+.archive>div{align-items:flex-start}
+@media (max-width:860px){.split{grid-template-columns:1fr}.sticky{position:static}.search{min-width:0;width:100%}.top nav{order:3;width:100%;justify-content:space-between;overflow-x:auto}}
 `;
+
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -203,10 +220,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <header className="top">
           <a className="brand" href="/">BASIL &amp; BRASS</a>
-          <nav>
-            <a href="/">Home</a>
-            <a href="/status">System</a>
-          </nav>
+          <Nav />
           <a className="cta" href="/new">+ New event</a>
         </header>
         <div className="wrap">{children}</div>
