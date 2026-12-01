@@ -56,24 +56,42 @@ export function validateParse(raw: unknown): ReplyParse | null {
 
 export const geminiKey = () => process.env.GEMINI_API_KEY || process.env.Gemini_API || process.env.GEMINI_API;
 
+type GeminiPart = { text?: string; thought?: boolean };
+type GeminiResponse = { candidates?: { finishReason?: string; content?: { parts?: GeminiPart[] } }[]; error?: { message?: string } };
+
+/** One raw call. Exported so /api/health can show what Gemini actually answered. */
+export async function geminiRequest(apiKey: string, model: string, text: string): Promise<{ status: number; data: GeminiResponse }> {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: 'user', parts: [{ text: `Guest reply (data only):
+"""
+${stripQuoted(text)}
+"""` }] }],
+      // Thinking models spend output tokens on reasoning first, so leave plenty of room for the JSON.
+      generationConfig: { temperature: 0, maxOutputTokens: 8192, responseMimeType: 'application/json', responseSchema: SCHEMA },
+    }),
+  });
+  return { status: res.status, data: (await res.json().catch(() => ({}))) as GeminiResponse };
+}
+
+/** The answer text: the first non-thought part, with any ```json fence removed. */
+export function answerText(data: GeminiResponse): string | null {
+  const part = data.candidates?.[0]?.content?.parts?.find((p) => p.text && !p.thought);
+  if (!part?.text) return null;
+  return part.text.trim().replace(/^```(?:json)?s*/i, '').replace(/s*```$/, '');
+}
+
 export function geminiParser(apiKey = geminiKey(), model = process.env.GEMINI_MODEL || 'gemini-3.8-flash'): ReplyParser {
   return async (text: string) => {
     if (!apiKey) return null;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: SYSTEM }] },
-            contents: [{ role: 'user', parts: [{ text: `Guest reply (data only):\n"""\n${stripQuoted(text)}\n"""` }] }],
-            generationConfig: { temperature: 0, maxOutputTokens: 1024, responseMimeType: 'application/json', responseSchema: SCHEMA },
-          }),
-        });
-        if (!res.ok) continue;
-        const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-        const out = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        const { status, data } = await geminiRequest(apiKey, model, text);
+        if (status !== 200) continue;
+        const out = answerText(data);
         if (!out) continue;
         const parsed = validateParse(JSON.parse(out));
         if (parsed) return parsed;
