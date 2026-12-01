@@ -17,16 +17,19 @@ function textBody(p: Part | undefined): string {
   return '';
 }
 
+/** Env values pasted via Word/Notepad can carry spaces, line breaks or (smart) quotes: strip them. */
+const clean = (v: string | undefined) => (v ?? '').trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
+
 /** Gmail API over plain fetch with an OAuth refresh token. */
 export class GmailGateway implements EmailGateway {
   private token: { value: string; exp: number } | null = null;
 
   constructor(
     private cfg = {
-      clientId: process.env.GMAIL_CLIENT_ID ?? '',
-      clientSecret: process.env.GMAIL_CLIENT_SECRET ?? '',
-      refreshToken: process.env.GMAIL_REFRESH_TOKEN ?? '',
-      address: (process.env.GMAIL_ADDRESS ?? '').toLowerCase(),
+      clientId: clean(process.env.GMAIL_CLIENT_ID),
+      clientSecret: clean(process.env.GMAIL_CLIENT_SECRET),
+      refreshToken: clean(process.env.GMAIL_REFRESH_TOKEN),
+      address: clean(process.env.GMAIL_ADDRESS).toLowerCase(),
       fromName: process.env.GMAIL_FROM_NAME ?? 'Basil & Brass Events',
     },
   ) {}
