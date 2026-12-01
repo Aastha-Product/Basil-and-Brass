@@ -218,7 +218,7 @@ export default function Dashboard() {
             <div style={{ marginTop: 12 }}>
               {d.attention.length === 0 && <div className="allclear"><Icon d={I.check} size={22} /> Nothing needs you right now.</div>}
               {d.attention.map((a: any, i: number) => (
-                <a key={i} href={`/events/${encodeURIComponent(a.eventId)}`} className={`alert ${a.kind === 'Email failed' ? 'bad' : ''}`}>
+                <a key={i} href={`/events/${encodeURIComponent(a.eventId)}`} className={`alert ${a.kind === 'Email failed' || a.kind === 'Email bounced' ? 'bad' : ''}`}>
                   <span className="alert-ic"><Icon d={a.kind.startsWith('VIP') ? I.crown : I.warn} size={18} /></span>
                   <div><b>{a.kind} · {a.eventId}</b><div style={{ fontSize: 13.5, color: 'var(--muted)', margin: '2px 0' }}>{a.text}</div><span style={{ fontSize: 13, color: 'var(--brass)' }}>Open event →</span></div>
                 </a>

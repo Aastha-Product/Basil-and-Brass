@@ -98,7 +98,12 @@ export async function dashboard(store: Store) {
     if (failed) attention.push({ kind: 'Email failed', eventId: run.eventId, text: `${failed} email(s) failed to send. Open the event to see why.` });
 
     const byId = new Map(guests.map((g) => [g.guestId, g]));
-    for (const m of inbound.filter((i: InboundRow) => i.guestId)) {
+    const bouncedIds = new Set(inbound.filter((i) => i.guestId && String(i.note ?? '').startsWith('bounce')).map((i) => i.guestId!));
+    for (const id of bouncedIds) {
+      const g = guests.find((x) => x.guestId === id);
+      attention.push({ kind: 'Email bounced', eventId: run.eventId, text: `${g?.name || id} (${id}): ${g?.email ?? 'this address'} could not receive mail. Check the address; the desk stopped emailing it.` });
+    }
+    for (const m of inbound.filter((i: InboundRow) => i.guestId && !String(i.note ?? '').startsWith('bounce'))) {
       const g = byId.get(m.guestId!);
       const reply = outbound.find((o) => o.key === `${m.guestId}:CONFIRM:${m.id}` || o.key === `${m.guestId}:NOTE:${m.id}`)
         ?? (m.note?.startsWith('unclear: asked') ? outbound.find((o) => o.key === `${m.guestId}:CLARIFY`) : undefined);
