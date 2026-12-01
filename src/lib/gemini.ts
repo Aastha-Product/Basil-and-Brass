@@ -96,22 +96,24 @@ export function geminiParser(apiKey = geminiKey(), model?: string): ReplyParser 
   const models = geminiModels(model);
   return async (text: string) => {
     if (!apiKey) return null;
+    const errs: string[] = [];
     for (const m of models) {
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const { status, data } = await geminiRequest(apiKey, m, text);
-          if (status !== 200) lastGeminiError = `${m}: HTTP ${status} ${data.error?.message?.slice(0, 160) ?? ''}`;
+          if (status !== 200) errs.push(`${m}: HTTP ${status} ${data.error?.message?.slice(0, 90) ?? ''}`);
           if (status === 503 || status === 429 || status === 404) break; // overloaded or unknown: next model
           if (status !== 200) continue;
           const out = answerText(data);
-          if (!out) { lastGeminiError = `${m}: no answer text (finish: ${data.candidates?.[0]?.finishReason ?? 'none'})`; continue; }
+          if (!out) { errs.push(`${m}: no answer text (finish: ${data.candidates?.[0]?.finishReason ?? 'none'})`); continue; }
           const parsed = validateParse(JSON.parse(out));
           if (parsed) return parsed;
         } catch (e) {
-          lastGeminiError = `${m}: ${e instanceof Error ? e.message.slice(0, 160) : e}`;
+          errs.push(`${m}: ${e instanceof Error ? e.message.slice(0, 90) : e}`);
         }
       }
     }
+    lastGeminiError = errs.join(' | ');
     return null;
   };
 }
