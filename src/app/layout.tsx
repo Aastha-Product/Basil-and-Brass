@@ -219,7 +219,7 @@ ol.scen{margin:6px 0 12px;padding-left:20px;font-size:14px}ol.scen li{margin:3px
 ul.checks{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px;font-size:14px}ul.checks li{display:flex;gap:8px;align-items:baseline}ul.checks li span{font-weight:700}ul.checks li.ok span{color:var(--green)}ul.checks li.bad span{color:var(--coral)}ul.checks em{color:var(--muted);font-style:normal;font-size:12.5px}
 .hist-dots{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.hist-dots span{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700}.hist-dots .ok{background:var(--accent-soft);color:var(--green)}.hist-dots .bad{background:var(--bad-soft);color:var(--coral)}
 .top nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.top nav a{white-space:nowrap}
-.rsvp-wrap{position:relative;max-width:560px;margin:0 auto;padding:18px 0 40px;color:#1C2333;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+.rsvp-wrap{position:relative;z-index:0;max-width:560px;margin:0 auto;padding:18px 0 40px;color:#1C2333;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
 .rsvp-wrap:before{content:'';position:fixed;inset:0;background:#EEF1F7;z-index:-1}
 .rsvp-brand{font:700 13px/1 'Playfair Display',Georgia,serif;letter-spacing:.32em;color:#14254A;margin:6px 6px 14px}
 .rsvp-card{background:#fff;border-radius:22px;padding:30px 28px;border-top:6px solid #B08A3E;box-shadow:0 10px 30px rgba(20,37,74,.08)}
