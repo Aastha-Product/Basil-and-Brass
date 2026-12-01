@@ -13,10 +13,10 @@ export function guestState(g: GuestRow, run: RunRow): string {
   return run.status === 'CLOSED' ? 'NO_REPLY' : 'AWAITING';
 }
 
-const REPLY_ORDER = ['CONFIRM', 'WAITLIST', 'CLARIFY', 'REMINDER_2', 'REMINDER_1', 'INVITE'];
+const REPLY_ORDER = ['SEATED', 'WAITLIST', 'NOTE', 'CONFIRM', 'CLARIFY', 'REMINDER_2', 'REMINDER_1', 'INVITE'];
 const label: Record<string, string> = {
   INVITE: 'Invitation', REMINDER_1: 'Reminder 1', REMINDER_2: 'Reminder 2', CLARIFY: 'Clarifying question',
-  CONFIRM: 'Confirmation of their reply', WAITLIST: 'Waitlist notice', FINAL: 'Final headcount', ESCALATION: 'VIP escalation',
+  CONFIRM: 'Acknowledged', SEATED: "You're confirmed", NOTE: 'Not-counted note', WAITLIST: 'Waitlist notice', FINAL: 'Final headcount', ESCALATION: 'VIP escalation',
 };
 const statusText = (o: OutboundRow) =>
   o.status === 'sent' ? 'sent' : o.status === 'skipped_test_address' ? 'not sent: test address' : o.status === 'failed' ? `failed (attempt ${o.attempts} of 3)` : o.status;
@@ -65,7 +65,7 @@ export async function eventDetail(store: Store, run: RunRow) {
       const r = lastReply(g.guestId);
       return {
         guestId: g.guestId, name: g.name, email: g.email, vip: g.vip, state: guestState(g, run), answer: g.answer,
-        plusOnes: g.plusOnes, dietary: g.dietary, seats: g.seats, finalStatus: g.finalStatus, remindersSent: g.remindersSent,
+        plusOnes: g.plusOnes, dietary: g.dietary, seats: g.seats, finalStatus: g.finalStatus, remindersSent: g.remindersSent, lastEmailedAt: g.lastEmailedAt, invited: g.invited,
         theirWords: r ? stripQuoted(r.body).slice(0, 400) : null, repliedAt: r?.receivedAt ?? null,
         ourReply: ourReply(g.guestId),
       };
