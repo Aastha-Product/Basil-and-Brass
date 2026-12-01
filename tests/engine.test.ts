@@ -3,7 +3,7 @@ import { processRun, receiveEmail, startRun, tick } from '@/lib/engine';
 import { EV, G, setup } from './helpers';
 
 const finalEmail = (gw: { sent: { subject: string; text: string; to: string }[] }) => gw.sent.filter((s) => s.subject === '[EV-01] Final headcount');
-const to = (gw: { sent: { to: string; subject: string; text: string }[] }, addr: string) => gw.sent.filter((s) => s.to === addr);
+const to = (gw: { sent: { to: string; subject: string; text: string; threadWith?: string; providerId?: string }[] }, addr: string) => gw.sent.filter((s) => s.to === addr);
 const replyAs = (gw: ReturnType<typeof setup>['gateway'], guestId: string, from: string, body: string, at: Date) =>
   gw.reply(from, body, at, { to: `rsvp+EV-01.${guestId}@basilbrass.test`, subject: 'Re: [EV-01] Annual Client Dinner: will you join us?' });
 
@@ -25,9 +25,10 @@ describe('engine', () => {
     await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com'), G('G002', 'Ravi', 'ravi@x.com')]);
     replyAs(gateway, 'G002', 'ravi@x.com', 'Yes, coming', new Date(deps.now().getTime() + 60_000));
     for (let i = 0; i < 60; i++) { advance(1); await tick(deps); }
-    expect(to(gateway, 'neha@x.com').filter((s) => s.subject.includes('Reminder'))).toHaveLength(2);
+    expect(to(gateway, 'neha@x.com').filter((s) => s.text.includes('A quick reminder'))).toHaveLength(2);
     // invite + one confirmation of the "yes", and no reminders
-    expect(to(gateway, 'ravi@x.com').map((s) => s.subject)).toEqual(['[EV-01] Annual Client Dinner: will you join us?', '[EV-01] Thank you, your reply for Annual Client Dinner is recorded', "[EV-01] You're confirmed"]);
+    expect(to(gateway, 'ravi@x.com').map((s) => s.subject)).toEqual(['[EV-01] Annual Client Dinner: will you join us?', '[EV-01] Annual Client Dinner: will you join us?', "[EV-01] You're confirmed"]);
+    expect(to(gateway, 'ravi@x.com')[1].text).toContain('Noted: 1 seat');
     // reminders fall at +15 and +30 minutes
   });
 
@@ -39,8 +40,10 @@ describe('engine', () => {
     replyAs(gateway, 'G002', 'ravi@x.com', "Sorry, can't make it", new Date(t.getTime() + 60_000));
     for (let i = 0; i < 50; i++) { advance(1); await tick(deps); }
     const neha = to(gateway, 'neha@x.com');
-    const confirm = neha.find((s) => s.subject.includes('recorded'))!;
-    expect(confirm.text).toContain('Hello Neha');
+    const confirm = neha.find((s) => s.text.includes('Noted:'))!;
+    expect(confirm.subject).toBe('[EV-01] Annual Client Dinner: will you join us?'); // same thread
+    expect(confirm.threadWith).toMatch(/^in-/); // threaded under the guest's own reply
+    expect(confirm.text).toContain('Thanks Neha! Noted: 2 seats');
     expect(confirm.text).toContain('you and 1 guest (2 seats)');
     expect(confirm.text).toContain('Vegetarian');
     expect(to(gateway, 'ravi@x.com')).toHaveLength(1); // invite only
@@ -50,7 +53,7 @@ describe('engine', () => {
     const { deps, gateway, advance } = setup();
     await startRun(deps, EV({ reminderGapMin: 5, windowMin: 60 }), [G('G001', 'Neha', 'neha@x.com')]);
     for (let i = 0; i < 70; i++) { advance(1); await tick(deps); }
-    expect(to(gateway, 'neha@x.com').filter((s) => s.subject.includes('Reminder'))).toHaveLength(2);
+    expect(to(gateway, 'neha@x.com').filter((s) => s.text.includes('A quick reminder'))).toHaveLength(2);
   });
 
   it('produces the exact Final headcount email at close', async () => {
@@ -86,12 +89,12 @@ describe('engine', () => {
     await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com')]);
     replyAs(gateway, 'G001', 'neha@x.com', 'maybe, let me check', new Date(deps.now().getTime() + 60_000));
     advance(2); await tick(deps);
-    expect(gateway.sent.filter((s) => s.subject.includes('quick question'))).toHaveLength(1);
+    expect(gateway.sent.filter((s) => s.text.includes('We could not tell for certain'))).toHaveLength(1);
     replyAs(gateway, 'G001', 'neha@x.com', 'hmm still maybe', new Date(deps.now().getTime() + 60_000));
     advance(2); await tick(deps);
     advance(46); await tick(deps);
-    expect(gateway.sent.filter((s) => s.subject.includes('quick question'))).toHaveLength(1); // only once
-    expect(to(gateway, 'neha@x.com').filter((s) => s.subject.includes('Reminder'))).toHaveLength(0); // replied guests are not chased
+    expect(gateway.sent.filter((s) => s.text.includes('We could not tell for certain'))).toHaveLength(1); // only once
+    expect(to(gateway, 'neha@x.com').filter((s) => s.text.includes('A quick reminder'))).toHaveLength(0); // replied guests are not chased
     expect(finalEmail(gateway)[0].text).toContain('G001 | DECLINED | 0');
   });
 
@@ -111,7 +114,7 @@ describe('engine', () => {
     await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com', true)]);
     replyAs(gateway, 'G001', 'neha@x.com', 'Yes, coming with a few friends', new Date(deps.now().getTime() + 60_000));
     advance(2); await tick(deps);
-    expect(gateway.sent.filter((s) => s.subject.includes('quick question'))).toHaveLength(1);
+    expect(gateway.sent.filter((s) => s.text.includes('We could not tell for certain'))).toHaveLength(1);
     advance(46); await tick(deps);
     expect(finalEmail(gateway)[0].text).toContain('G001 | NO_REPLY | 0');
     expect(gateway.sent.filter((s) => s.subject === '[EV-01] ESCALATION [G001]')).toHaveLength(1);
@@ -273,5 +276,37 @@ describe('report details from the brief kit', () => {
     await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com')]);
     advance(46); await tick(deps);
     expect(finalEmail(gateway)[0].text).toBe(['G001 | NO_REPLY | 0', '', 'Total headcount: 0', '', 'Dietary requirements:', 'None'].join('\n'));
+  });
+});
+
+describe('threading and answering every reply', () => {
+  it('threads reminders under the invitation and answers a still-unclear reply with a not-counted note', async () => {
+    const { deps, gateway, advance } = setup();
+    await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com'), G('G002', 'Ravi', 'ravi@x.com')]);
+    const t = deps.now();
+    replyAs(gateway, 'G002', 'ravi@x.com', 'maybe', new Date(t.getTime() + 60_000));
+    advance(2); await tick(deps);
+    replyAs(gateway, 'G002', 'ravi@x.com', 'maybe, let me check', new Date(t.getTime() + 3 * 60_000));
+    for (let i = 0; i < 20; i++) { advance(1); await tick(deps); }
+    const invite = gateway.sent.find((s) => s.to === 'neha@x.com')!;
+    const reminder = to(gateway, 'neha@x.com').find((s) => s.text.includes('A quick reminder'))!;
+    expect(reminder.subject).toBe(invite.subject);
+    expect(reminder.threadWith).toBe(invite.providerId);
+    const ravi = to(gateway, 'ravi@x.com');
+    expect(ravi.filter((s) => s.text.includes('We could not tell for certain'))).toHaveLength(1);
+    expect(ravi.filter((s) => s.text.includes('you are not counted'))).toHaveLength(1);
+    expect(ravi.every((s) => s.subject.startsWith('[EV-01]'))).toBe(true);
+  });
+});
+
+describe('bounces', () => {
+  it('ties a bounce to the guest, never reads it as an RSVP, and stops emailing that guest', async () => {
+    const { deps, gateway, advance } = setup();
+    await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com'), G('G002', 'Ravi', 'ravi@x.com')]);
+    gateway.reply('mailer-daemon@googlemail.com', 'Address not found. Your message wasn\'t delivered to neha@x.com because the address couldn\'t be found.', new Date(deps.now().getTime() + 30_000), { subject: 'Delivery Status Notification (Failure)' });
+    for (let i = 0; i < 50; i++) { advance(1); await tick(deps); }
+    expect(to(gateway, 'neha@x.com')).toHaveLength(1); // the invite only: no reminders after the bounce
+    expect(to(gateway, 'ravi@x.com').filter((s) => s.text.includes('A quick reminder'))).toHaveLength(2);
+    expect(finalEmail(gateway)[0].text).toContain('G001 | NO_REPLY | 0');
   });
 });

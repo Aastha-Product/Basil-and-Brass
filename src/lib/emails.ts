@@ -4,6 +4,10 @@ import { DIET_CATEGORIES } from './replyRules';
 
 export const subject = (eventId: string, rest: string) => `[${eventId}] ${rest}`;
 
+/** "5:42 pm, Tue 1 Dec" in India time. */
+export const istTime = (d: Date) =>
+  d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true, weekday: 'short', day: 'numeric', month: 'short' });
+
 /** Reply-To tag so a reply can be tied to one guest: mailbox+EV-01.G001@domain */
 export function tagAddress(base: string, eventId: string, guestId: string): string {
   const [local, domain] = base.split('@');
@@ -38,7 +42,7 @@ Basil & Brass Events`,
 
 export function reminder(run: RunRow, g: GuestRow, n: 1 | 2) {
   return {
-    subject: subject(run.eventId, `Reminder: ${run.name}`),
+    subject: invite(run, g).subject, // same thread as the invitation
     text: `Hello ${g.name},
 
 A quick reminder about ${run.name}. We have not heard from you yet. Please reply to this email and tell us:
@@ -56,7 +60,7 @@ Basil & Brass Events`,
 
 export function clarify(run: RunRow, g: GuestRow) {
   return {
-    subject: subject(run.eventId, `A quick question about ${run.name}`),
+    subject: invite(run, g).subject,
     text: `Hello ${g.name},
 
 Thank you for getting back to us. We could not tell for certain whether you are coming to ${run.name}, or how many people will join you.
@@ -73,16 +77,32 @@ export function confirm(run: RunRow, g: GuestRow) {
   const party = g.plusOnes > 0 ? `you and ${g.plusOnes} guest${g.plusOnes > 1 ? 's' : ''} (${g.plusOnes + 1} seats)` : 'you (1 seat)';
   const diet = g.dietary.length ? g.dietary.join(', ') : 'none';
   return {
-    subject: subject(run.eventId, `Thank you, your reply for ${run.name} is recorded`),
-    text: `Hello ${g.name},
+    subject: invite(run, g).subject,
+    text: `Thanks ${g.name || 'there'}! Noted: ${g.plusOnes + 1} seat${g.plusOnes ? 's' : ''}${g.dietary.length ? `, ${diet}` : ''}.
 
-Thank you for your reply. We have recorded:
+We'll confirm your seat when RSVPs close${run.closesAt ? ` at ${istTime(run.closesAt)} IST` : ''}.
 
+What we have recorded:
 - Coming: yes
 - Party: ${party}
 - Dietary requirements: ${diet}
 
-If anything is wrong, just reply to this email with the correction. If the event fills up, we will let you know.
+If anything is wrong, just reply to this email with the correction.
+
+Thank you,
+Basil & Brass Events`,
+  };
+}
+
+/** Answer to a reply that is still unclear after the one clarifying question. */
+export function notCounted(run: RunRow, g: GuestRow) {
+  return {
+    subject: invite(run, g).subject,
+    text: `Hello ${g.name || 'there'},
+
+Thank you for writing back. We still could not tell whether you are coming, so for now you are not counted in the headcount for ${run.name}.
+
+If you would like to attend, reply with a clear "yes" and how many people are coming before RSVPs close.
 
 Thank you,
 Basil & Brass Events`,

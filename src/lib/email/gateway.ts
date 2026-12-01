@@ -3,6 +3,8 @@ export interface OutgoingEmail {
   subject: string;
   text: string;
   replyTo?: string;
+  /** Provider ID of an earlier message in the same conversation; the send is threaded under it (In-Reply-To/References). */
+  threadWith?: string;
 }
 export interface IncomingEmail {
   providerId: string;

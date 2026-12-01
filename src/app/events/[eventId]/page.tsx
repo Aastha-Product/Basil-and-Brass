@@ -12,6 +12,7 @@ function activityText(a: any): string {
     case 'reply': return `Reply from ${d.guestId}: ${d.outcome}.`;
     case 'run_stopped': return `Event stopped: ${d.reason}. Upload the file again to restart.`;
     case 'run_started': return `File checked: ${d.guests} guests. Invitations going out; RSVPs close at ${fmt(d.closesAt)}.`;
+    case 'bounce': return `Email to ${d.guestId} (${d.email}) bounced: that address cannot receive mail, so the desk stopped emailing it.`;
     case 'run_closed': return `RSVPs closed. Final headcount ${d.totalHeadcount} sent to the host.`;
     default: return `${a.kind} ${JSON.stringify(d)}`;
   }

@@ -1,7 +1,9 @@
-# Calls the RSVP scheduler so reminders go out and windows close on time.
-# GitHub starts scheduled workflows at most every 5 minutes (sometimes late), so each run
-# keeps ticking every 30 seconds for about 5 minutes; runs overlap, which is safe because
-# every tick is locked per event and every email has a once-only key.
+# Scheduler for the RSVP desk (Vercel Hobby cron runs only once a day).
+# Each run ticks /api/tick every 30 seconds for about 25 minutes. GitHub starts the workflow every
+# 5 minutes; with the concurrency group, a new run waits for the current one, so ticking is close to
+# continuous even when GitHub starts scheduled runs late. Ticks are locked per event and every email
+# has a once-only key, so an extra or overlapping tick can never send anything twice.
+# Opening the dashboard or an event page also advances live events.
 name: tick
 on:
   schedule:
@@ -13,11 +15,11 @@ concurrency:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 30
     steps:
-      - name: Call /api/tick every 30 seconds
+      - name: Call /api/tick every 30 seconds for ~25 minutes
         run: |
-          for i in $(seq 1 11); do
+          for i in $(seq 1 50); do
             curl -fsS -m 60 "https://basil-and-brass.vercel.app/api/tick" || true
             echo
             sleep 30

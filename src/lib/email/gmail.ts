@@ -87,19 +87,32 @@ export class GmailGateway implements EmailGateway {
   async send(e: OutgoingEmail) {
     const domain = this.cfg.address.split('@')[1] || 'localhost';
     const messageId = `<${crypto.randomUUID()}@${domain}>`;
-    const raw = [
+    // Threading: reply under an earlier message so mail clients keep one conversation.
+    let thread: { threadId?: string; inReplyTo?: string; references?: string } = {};
+    if (e.threadWith) {
+      try {
+        const m = (await this.api(`messages/${e.threadWith}?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References`)) as {
+          threadId?: string; payload?: { headers?: { name: string; value: string }[] };
+        };
+        const h = (n: string) => m.payload?.headers?.find((x) => x.name.toLowerCase() === n)?.value ?? '';
+        const parent = h('message-id');
+        thread = { threadId: m.threadId, inReplyTo: parent || undefined, references: [h('references'), parent].filter(Boolean).join(' ') || undefined };
+      } catch { /* send unthreaded rather than not at all */ }
+    }
+    const headers = [
       `From: ${encodeHeader(this.cfg.fromName)} <${this.cfg.address}>`,
       `To: ${e.to}`,
-      e.replyTo ? `Reply-To: ${e.replyTo}` : '',
+      ...(e.replyTo ? [`Reply-To: ${e.replyTo}`] : []),
       `Subject: ${encodeHeader(e.subject)}`,
       `Message-ID: ${messageId}`,
+      ...(thread.inReplyTo ? [`In-Reply-To: ${thread.inReplyTo}`] : []),
+      ...(thread.references ? [`References: ${thread.references}`] : []),
       'MIME-Version: 1.0',
       'Content-Type: text/plain; charset=UTF-8',
       'Content-Transfer-Encoding: base64',
-      '',
-      Buffer.from(e.text, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n'),
-    ].filter((l, i) => l !== '' || i > 5).join('\r\n');
-    const r = (await this.api('messages/send', { method: 'POST', body: JSON.stringify({ raw: b64url(raw) }) })) as { id: string };
+    ];
+    const raw = [...headers, '', Buffer.from(e.text, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n')].join('\r\n');
+    const r = (await this.api('messages/send', { method: 'POST', body: JSON.stringify({ raw: b64url(raw), ...(thread.threadId ? { threadId: thread.threadId } : {}) }) })) as { id: string };
     return { providerId: r.id };
   }
 

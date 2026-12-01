@@ -41,9 +41,11 @@ export interface GuestRow {
   lastEmailedAt: Date | null;
   finalStatus: FinalStatus | null;
   seats: number;
+  /** Derived from bounce notices (not stored as a column): never emailed again. */
+  bounced?: boolean;
 }
 
-export type OutKind = 'INVITE' | 'REMINDER_1' | 'REMINDER_2' | 'CLARIFY' | 'CONFIRM' | 'SEATED' | 'WAITLIST' | 'FINAL' | 'ESCALATION' | 'REJECTION';
+export type OutKind = 'INVITE' | 'REMINDER_1' | 'REMINDER_2' | 'CLARIFY' | 'CONFIRM' | 'NOTE' | 'SEATED' | 'WAITLIST' | 'FINAL' | 'ESCALATION' | 'REJECTION';
 
 export interface OutboundRow {
   runId: string;

@@ -27,6 +27,12 @@ const LOCK_MS = 55_000;
 const BUDGET_MS = 40_000;
 const CHUNK = 5;
 
+export const BOUNCE_NOTE = 'bounce: this address could not receive mail';
+/** Delivery-failure notices from mail servers (not guest replies). */
+export const isBounce = (m: { from: string; subject: string }) =>
+  /mailer-daemon|postmaster|mail delivery (sub)?system/i.test(m.from) ||
+  /(delivery status notification \(failure\)|undeliverable|undelivered mail|returned mail|delivery (has )?failed|address not found|mail delivery failed)/i.test(m.subject);
+
 const addMin = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
 const emailOf = (header: string) => (/<([^>]+)>/.exec(header)?.[1] ?? header).trim().toLowerCase();
 
@@ -78,7 +84,7 @@ async function sendOne(
   deps: Deps,
   run: RunRow,
   allowed: Set<string>,
-  o: { key: string; kind: OutKind; guestId: string | null; to: string; subject: string; text: string; replyTo?: string },
+  o: { key: string; kind: OutKind; guestId: string | null; to: string; subject: string; text: string; replyTo?: string; threadWith?: string },
 ): Promise<'sent' | 'skipped' | 'failed'> {
   if (!allowed.has(o.to.toLowerCase())) throw new Error(`blocked: ${o.to} is not a guest or the host of this event`);
   if (!o.subject.startsWith(`[${run.eventId}]`)) throw new Error('every subject must start with the event ID');
@@ -95,7 +101,7 @@ async function sendOne(
   }
   await deps.store.saveOutbound({ ...base, status: 'queued' });
   try {
-    const r = await deps.gateway.send({ to: o.to, subject: o.subject, text: o.text, replyTo: o.replyTo });
+    const r = await deps.gateway.send({ to: o.to, subject: o.subject, text: o.text, replyTo: o.replyTo, threadWith: o.threadWith });
     await deps.store.saveOutbound({ ...base, status: 'sent', providerId: r.providerId });
     return 'sent';
   } catch (e) {
@@ -104,10 +110,11 @@ async function sendOne(
   }
 }
 
-async function mailGuest(deps: Deps, run: RunRow, allowed: Set<string>, g: GuestRow, key: string, kind: OutKind, tpl: { subject: string; text: string }) {
+async function mailGuest(deps: Deps, run: RunRow, allowed: Set<string>, g: GuestRow, key: string, kind: OutKind, tpl: { subject: string; text: string }, threadWith?: string) {
+  if (g.bounced && kind !== 'INVITE') return 'skipped' as const; // the address bounced: stop emailing it
   const res = await sendOne(deps, run, allowed, {
     key, kind, guestId: g.guestId, to: g.email, subject: tpl.subject, text: tpl.text,
-    replyTo: T.tagAddress(deps.gateway.address(), run.eventId, g.guestId),
+    replyTo: T.tagAddress(deps.gateway.address(), run.eventId, g.guestId), threadWith,
   });
   if (res === 'sent') {
     const at = deps.now();
@@ -127,6 +134,8 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
   try {
     let run = (await store.getRun(runId))!;
     const guests = await store.listGuests(runId);
+    const bounced = new Set((await store.listInbound(runId)).filter((i) => i.note === BOUNCE_NOTE).map((i) => i.guestId));
+    for (const g of guests) if (bounced.has(g.guestId)) g.bounced = true;
     const byId = new Map(guests.map((g) => [g.guestId, g]));
     const allowed = new Set<string>([run.hostEmail.toLowerCase(), ...guests.map((g) => g.email.toLowerCase())]);
 
@@ -182,10 +191,11 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
       const outcome = applyReply(g, parsed, text, m.receivedAt);
       Object.assign(g, outcome.patch);
       if (Object.keys(outcome.patch).length) await store.updateGuest(runId, g.guestId, outcome.patch);
-      if (outcome.sendClarify) await mailGuest(deps, run, allowed, g, `${g.guestId}:CLARIFY`, 'CLARIFY', T.clarify(run, g));
-      // Reply back to every clear "yes" (keyed by the reply, so each one is answered exactly once).
+      // Every reply from a guest who hasn't declined or opted out gets one threaded answer (keyed by the reply).
       // Declines and opt-outs get nothing: the brief says they are never emailed again.
-      if (outcome.reason === 'attending') await mailGuest(deps, run, allowed, g, `${g.guestId}:CONFIRM:${m.id}`, 'CONFIRM', T.confirm(run, g));
+      if (outcome.sendClarify) await mailGuest(deps, run, allowed, g, `${g.guestId}:CLARIFY`, 'CLARIFY', T.clarify(run, g), m.providerId);
+      else if (g.answer === 'YES') await mailGuest(deps, run, allowed, g, `${g.guestId}:CONFIRM:${m.id}`, 'CONFIRM', T.confirm(run, g), m.providerId);
+      else if (g.answer === 'UNCLEAR_FINAL') await mailGuest(deps, run, allowed, g, `${g.guestId}:NOTE:${m.id}`, 'NOTE', T.notCounted(run, g), m.providerId);
       await store.updateInbound(m.id, { processed: true, note: outcome.reason, parsed });
       await store.audit(runId, 'reply', { guestId: g.guestId, outcome: outcome.reason }, at);
     }
@@ -198,7 +208,8 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
         if (!g.invited || g.answer !== 'NONE' || g.remindersSent >= 2 || !g.lastEmailedAt) continue;
         if (t.getTime() < g.lastEmailedAt.getTime() + gapMs) continue;
         const n = (g.remindersSent + 1) as 1 | 2;
-        const res = await mailGuest(deps, run, allowed, g, `${g.guestId}:REMINDER_${n}`, n === 1 ? 'REMINDER_1' : 'REMINDER_2', T.reminder(run, g, n));
+        const inviteId = (await store.getOutbound(runId, `${g.guestId}:INVITE`))?.providerId ?? undefined;
+        const res = await mailGuest(deps, run, allowed, g, `${g.guestId}:REMINDER_${n}`, n === 1 ? 'REMINDER_1' : 'REMINDER_2', T.reminder(run, g, n), inviteId);
         if (res === 'sent') {
           g.remindersSent = n;
           await store.updateGuest(runId, g.guestId, { remindersSent: n });
@@ -254,6 +265,21 @@ export async function receiveEmail(deps: Deps, m: IncomingEmail, runs?: RunRow[]
   if (sender === deps.gateway.address().toLowerCase()) return { runId: null };
   const running = runs ?? (await store.listRunning());
   const newest = (rs: RunRow[]) => rs.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+
+  // Bounce notice: tie it to the guest whose address failed, log it, and never treat it as an RSVP.
+  if (isBounce(m)) {
+    const text = `${m.subject}\n${m.body}`.toLowerCase();
+    for (const r of [...running].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())) {
+      const g = (await store.listGuests(r.runId)).find((x) => text.includes(x.email.toLowerCase()));
+      if (g) {
+        await store.addInbound({ id: crypto.randomUUID(), runId: r.runId, guestId: g.guestId, providerId: m.providerId, from: m.from, to: m.to, subject: m.subject, body: m.body.slice(0, 4000), receivedAt: m.receivedAt, processed: true, note: BOUNCE_NOTE, parsed: null });
+        await store.audit(r.runId, 'bounce', { guestId: g.guestId, email: g.email }, deps.now());
+        return { runId: r.runId };
+      }
+    }
+    await store.addInbound({ id: crypto.randomUUID(), runId: null, guestId: null, providerId: m.providerId, from: m.from, to: m.to, subject: m.subject, body: m.body.slice(0, 4000), receivedAt: m.receivedAt, processed: true, note: 'bounce for an address not in any live event: ignored', parsed: null });
+    return { runId: null };
+  }
 
   let run: RunRow | undefined;
   let guest: GuestRow | undefined;
