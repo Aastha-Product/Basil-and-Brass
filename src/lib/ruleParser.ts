@@ -62,5 +62,8 @@ export function ruleParse(text: string): ReplyParse {
 
 /** Gemini first; if it gives no valid answer, the rule-based reader decides. */
 export function withFallback(primary: ReplyParser): ReplyParser {
-  return async (text: string) => (await primary(text).catch(() => null)) ?? ruleParse(text);
+  return async (text: string) => {
+    const p = await primary(text).catch(() => null);
+    return p ? { ...p, reader: p.reader ?? 'gemini' } : { ...ruleParse(text), reader: 'rules' };
+  };
 }

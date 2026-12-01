@@ -1,3 +1,4 @@
+import { allocate, seatingQueue } from './allocate';
 import { stripQuoted } from './gemini';
 import type { Store } from './store';
 import type { GuestRow, InboundRow, OutboundRow, RunRow } from './types';
@@ -164,8 +165,29 @@ export async function overview(store: Store) {
     const failed = outbound.filter((o) => o.status === 'failed').length;
     const relevant = run.status === 'RUNNING' || run.runId === latestDone;
     const needsYou = relevant && (c.vipSilent.length > 0 || (run.status === 'RUNNING' && c.clarifying > 0) || failed > 0 || bounced.size > 0);
+    // Seating queue: the real result once closed, a live projection ("if it closed now") while running.
+    const proj = run.status === 'RUNNING' ? allocate(guests, run.capacity).statuses : null;
+    let used = 0;
+    const queue = seatingQueue(guests).map((g, i) => {
+      const party = 1 + Math.max(0, g.plusOnes);
+      const status = proj ? proj.get(g.guestId)?.status ?? 'WAITLISTED' : g.finalStatus ?? 'WAITLISTED';
+      if (status === 'ATTENDING') used += party;
+      return { rank: i + 1, guestId: g.guestId, name: g.name, email: g.email, vip: g.vip, party, decidedAt: g.decidedAt, status, seatsUsedAfter: used, dietary: g.dietary };
+    });
+    const inbox = inbound.filter((m) => m.guestId).map((m) => {
+      const g = guests.find((x) => x.guestId === m.guestId);
+      const reply = outbound.find((o) => o.key === `${m.guestId}:CONFIRM:${m.id}` || o.key === `${m.guestId}:NOTE:${m.id}`)
+        ?? (m.note?.startsWith('unclear: asked') ? outbound.find((o) => o.key === `${m.guestId}:CLARIFY`) : undefined);
+      const p = (m.parsed ?? null) as { intent?: string; plusOnes?: number; plusOnesVague?: boolean; dietary?: string[]; confidence?: number; reader?: string } | null;
+      return {
+        id: m.id, guestId: m.guestId, name: g?.name ?? m.guestId, from: m.from, vip: g?.vip ?? false, receivedAt: m.receivedAt, subject: m.subject,
+        words: stripQuoted(m.body).slice(0, 500), note: m.note, processed: m.processed, bounce: String(m.note ?? '').startsWith('bounce'),
+        parsed: p ? { intent: p.intent, plusOnes: p.plusOnes, vague: p.plusOnesVague, dietary: p.dietary, confidence: p.confidence, reader: p.reader ?? null } : null,
+        ourReply: reply ? { kind: label[reply.kind] ?? reply.kind, status: statusText(reply), text: reply.body } : null,
+      };
+    });
     out.push({
-      ...runView(run), counts: c, needsYou, failed,
+      ...runView(run), counts: c, needsYou, failed, queue, inbox,
       remindersSent: outbound.filter((o) => (o.kind === 'REMINDER_1' || o.kind === 'REMINDER_2') && o.status === 'sent').length,
       emailsSent: outbound.filter((o) => o.status === 'sent').length,
       diet: [...diet.entries()].sort((a, b) => b[1] - a[1]),

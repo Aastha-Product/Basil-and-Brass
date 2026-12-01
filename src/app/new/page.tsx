@@ -4,27 +4,40 @@ import { useRef, useState } from 'react';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Msg = { ok: boolean; title: string; lines: string[]; warnings?: string[]; link?: string };
 
+const SAMPLES = [
+  { f: 'BasilBrass_Sample_5_guests.xlsx', t: '5 guests', s: '1 VIP · capacity 4 · quick demo' },
+  { f: 'BasilBrass_Sample_Assignment_20_guests.xlsx', t: 'Assignment demo', s: '20 guests · 3 VIPs · capacity 14' },
+  { f: 'BasilBrass_Sample_50_guests.xlsx', t: '50 guests', s: '5 VIPs · capacity 40' },
+  { f: 'BasilBrass_Sample_Invalid.xlsx', t: 'Broken file', s: 'shows how problems are listed' },
+];
+
 export default function NewEvent() {
   const [msg, setMsg] = useState<Msg | null>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<any>(null);
   const input = useRef<HTMLInputElement>(null);
+  const step = msg?.ok ? 3 : preview ? 2 : 1;
 
-  // A file starts processing as soon as it is chosen or dropped: no extra click.
-  async function upload(file: File | undefined) {
-    if (!file || busy) return;
-    setBusy(true);
-    setMsg(null);
+  const post = (f: File, check: boolean) => {
+    const fd = new FormData();
+    fd.append('file', f);
+    return fetch(`/api/events${check ? '?check=1' : ''}`, { method: 'POST', body: fd }).then((res) => res.json().catch(() => ({ ok: false, problems: [`The server answered ${res.status}.`] })));
+  };
+
+  // Step 1 -> 2: check the file only. Nothing is sent until the host presses "Send invitations".
+  async function check(f: File | undefined) {
+    if (!f || busy) return;
+    setBusy(true); setMsg(null); setPreview(null); setFile(f);
     try {
-      const fd = new FormData();
-      fd.append('file', file);
-      const res = await fetch('/api/events', { method: 'POST', body: fd });
-      const j: any = await res.json().catch(() => ({ ok: false, problems: [`The server answered ${res.status}.`] }));
-      if (j.ok) {
-        setMsg({ ok: true, title: `${j.eventId} started: invitations are going out to ${j.guests} guest${j.guests === 1 ? '' : 's'}.`, lines: [`RSVPs close at ${new Date(j.closesAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' })} IST.`, ...(j.superseded?.length ? ['This replaces the earlier upload of the same event ID, which has stopped emailing.'] : [])], warnings: j.warnings, link: j.statusUrl });
-        if (!j.warnings?.length) setTimeout(() => { window.location.href = j.statusUrl; }, 1200);
-      } else {
-        setMsg({ ok: false, title: 'Paused before anything went out. Fix these and upload again:', lines: [...(j.problems ?? ['The file was not accepted.']), j.hostNotified ? 'The host has been emailed this list. No guest was contacted.' : 'No guest was contacted.'] });
+      const j: any = await post(f, true);
+      if (j.ok) setPreview(j);
+      else {
+        // Invalid: submit for real so the host is told (no guest is ever emailed for an invalid file).
+        const r: any = await post(f, false);
+        setMsg({ ok: false, title: 'Paused before anything went out. Fix these and upload again:', lines: [...(r.problems ?? j.problems ?? ['The file was not accepted.']), r.hostNotified ? 'The host has been emailed this list. No guest was contacted.' : 'No guest was contacted.'] });
+        setFile(null);
       }
     } catch {
       setMsg({ ok: false, title: 'Upload failed.', lines: ['Nothing was sent to guests. Check your connection and try again.'] });
@@ -33,23 +46,95 @@ export default function NewEvent() {
     if (input.current) input.current.value = '';
   }
 
+  // Step 2 -> 3: the host has reviewed the list; start the event and send invitations.
+  async function activate() {
+    if (!file || busy) return;
+    setBusy(true);
+    try {
+      const j: any = await post(file, false);
+      if (j.ok) {
+        setPreview(null);
+        setMsg({ ok: true, title: `${j.eventId} started: invitations are going out to ${j.guests} guest${j.guests === 1 ? '' : 's'}.`, lines: [`RSVPs close at ${new Date(j.closesAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' })} IST.`, ...(j.superseded?.length ? ['This replaces the earlier upload of the same event ID, which has stopped emailing.'] : [])], warnings: j.warnings, link: j.statusUrl });
+        setTimeout(() => { window.location.href = j.statusUrl; }, 1500);
+      } else {
+        setMsg({ ok: false, title: 'Could not start the event:', lines: j.problems ?? ['The file was not accepted.'] });
+      }
+    } catch {
+      setMsg({ ok: false, title: 'Could not reach the server.', lines: ['Nothing was sent. Try again.'] });
+    }
+    setBusy(false);
+  }
+
+  const reset = () => { setPreview(null); setFile(null); setMsg(null); };
+  const ev = preview?.event;
+  const vipN = preview ? preview.guests.filter((g: any) => g.vip).length : 0;
+  const testN = preview ? preview.guests.filter((g: any) => g.testAddress).length : 0;
+  const realN = preview ? preview.guests.length - testN : 0;
+
   return (
-    <main>
+    <main className="fade">
       <p><a href="/">← Dashboard</a></p>
       <h1>New event</h1>
-      <p className="lead">Drop in the guest list. The desk checks the whole file first. If it's valid, invitations go out straight away; if not, nothing is sent and you see exactly what to fix.</p>
+      <p className="lead">Upload the guest list, check it, then send. Nothing goes to any guest until you press <b>Send invitations</b>.</p>
 
-      <div
-        className="drop"
-        style={over ? { borderColor: 'var(--accent)', background: 'var(--accent-soft)' } : undefined}
-        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files?.[0]); }}
-      >
-        <p style={{ fontWeight: 700, margin: '0 0 6px', fontSize: 17 }}>{busy ? 'Checking the file and sending invitations…' : 'Drop the guest list here'}</p>
-        <p className="muted" style={{ margin: '0 0 12px' }}>or choose an .xlsx file · one file per event · up to 1,000 guests · starts automatically</p>
-        <input ref={input} type="file" name="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy} onChange={(e) => upload(e.target.files?.[0])} />
+      <div className="wizard">
+        {['Upload workbook', 'Check the list', 'Send invitations'].map((t, i) => (
+          <div key={t} className={`wstep ${step > i + 1 ? 'done' : step === i + 1 ? 'now' : ''}`}><span>{step > i + 1 ? '✓' : i + 1}</span>{t}</div>
+        ))}
       </div>
+
+      {!preview && !msg?.ok && (
+        <div
+          className="drop"
+          style={over ? { borderColor: 'var(--accent)', background: 'var(--accent-soft)' } : undefined}
+          onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); check(e.dataTransfer.files?.[0]); }}
+        >
+          <p style={{ fontWeight: 700, margin: '0 0 6px', fontSize: 17 }}>{busy ? 'Checking the file…' : 'Drop the guest list here'}</p>
+          <p className="muted" style={{ margin: '0 0 12px' }}>or choose an .xlsx file · one file per event · up to 1,000 guests · checked before anything is sent</p>
+          <input ref={input} type="file" name="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy} onChange={(e) => check(e.target.files?.[0])} />
+        </div>
+      )}
+
+      {preview && (
+        <div className="card glow" style={{ marginTop: 6 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div>
+              <div className="kicker" style={{ color: 'var(--green)' }}>✓ File is valid · nothing sent yet</div>
+              <h2 style={{ margin: '6px 0 2px' }}><span className="pill id">{ev.eventId}</span> {ev.name}</h2>
+              <div className="muted" style={{ fontSize: 14 }}>{file?.name}</div>
+            </div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button className="btn ghost" onClick={reset} disabled={busy}>Choose a different file</button>
+              <button className="btn" onClick={activate} disabled={busy}>{busy ? 'Sending…' : realN ? `Send invitations to ${realN} guest${realN === 1 ? '' : 's'}` : 'Start event (test addresses only)'}</button>
+            </div>
+          </div>
+          <div className="next-stats" style={{ marginTop: 14 }}>
+            <div className="mini"><b>{preview.guests.length}</b><span>guests</span></div>
+            <div className="mini"><b>{vipN}</b><span>VIPs</span></div>
+            <div className="mini"><b>{ev.capacity}</b><span>seats</span></div>
+            <div className="mini"><b>{ev.reminderGapMin}m</b><span>reminder gap</span></div>
+            <div className="mini"><b>{ev.windowMin}m</b><span>RSVP window</span></div>
+          </div>
+          <p className="muted" style={{ fontSize: 14, margin: '12px 0 0' }}>
+            RSVPs close {ev.windowMin} min after you press send. Reminders at +{ev.reminderGapMin} and +{ev.reminderGapMin * 2} min{ev.reminderGapMin * 2 >= ev.windowMin ? ' (only those before the close are sent)' : ''}. The final headcount goes to <b style={{ color: 'var(--ink)' }}>{ev.hostEmail}</b>{preview.hostTestAddress ? ' (a test address: recorded, not emailed)' : ''}.
+          </p>
+          {preview.replaces && <div className="msg bad" style={{ marginTop: 12 }}>This replaces the live upload of {ev.eventId} (“{preview.replaces.name}”). That run stops emailing when you send.</div>}
+          {testN > 0 && <div className="msg" style={{ marginTop: 12 }}><span className="pill warn">Note</span> {testN} address{testN > 1 ? 'es are' : ' is'} on a test domain (example.com etc.): recorded but never emailed.</div>}
+          {preview.warnings?.map((w: string, i: number) => <p key={i} style={{ margin: '8px 0 0' }}><span className="pill warn">Warning</span> {w}</p>)}
+          <div className="scroll" style={{ marginTop: 14, maxHeight: 340 }}>
+            <table>
+              <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>VIP</th></tr></thead>
+              <tbody>
+                {preview.guests.map((g: any) => (
+                  <tr key={g.guestId}><td className="mono">{g.guestId}</td><td>{g.name || <span className="muted">—</span>}</td><td>{g.email}{g.testAddress && <span className="pill grey" style={{ marginLeft: 6 }}>test, not emailed</span>}</td><td>{g.vip ? <span className="pill warn">♛ VIP</span> : ''}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {msg && (
         <div className={`msg ${msg.ok ? 'ok' : 'bad'}`}>
@@ -60,6 +145,17 @@ export default function NewEvent() {
         </div>
       )}
 
+      <div className="card" style={{ marginTop: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <h2 style={{ margin: 0 }}>No workbook handy? Try a sample</h2>
+          <a href="/BasilBrass_Input_Template.xlsx" download className="chip">⬇ Blank template</a>
+        </div>
+        <p className="muted" style={{ fontSize: 13.5, margin: '6px 0 12px' }}>Synthetic guests on example.com: they are recorded but never emailed. Put your own address in <b>host_email</b> on the Event sheet to receive the final headcount.</p>
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))' }}>
+          {SAMPLES.map((x) => <a key={x.f} href={`/samples/${x.f}`} download className="card sample"><b>⬇ {x.t}</b><span className="muted">{x.s}</span></a>)}
+        </div>
+      </div>
+
       <div className="grid" style={{ marginTop: 20, gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))' }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>What the file needs</h2>
@@ -69,7 +165,6 @@ export default function NewEvent() {
             <li>Every guest has a unique ID and their own email address</li>
             <li>Capacity, gap and window are whole numbers above 0</li>
           </ul>
-          <a href="/BasilBrass_Input_Template.xlsx" download>Download the template</a>
         </div>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>What happens next</h2>
@@ -79,7 +174,7 @@ export default function NewEvent() {
             <li>Every reply gets an answer; an unclear one gets one clarifying question.</li>
             <li>When the window closes: VIPs first, then by reply time, never over capacity. Seated guests are confirmed; waitlisted guests are told.</li>
             <li>The host gets the final headcount and any VIP escalations. The caterer is never contacted.</li>
-            <li>Uploading the same event ID again replaces the earlier run.</li>
+            <li>Uploading the same event ID again replaces the earlier run (you are warned before sending).</li>
           </ul>
         </div>
       </div>

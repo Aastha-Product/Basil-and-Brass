@@ -64,6 +64,16 @@ export async function POST(req: Request) {
 
     const d = deps();
     const v = await validateWorkbook(up);
+    // ?check=1: validate and preview only. Nothing is stored and nobody (guest or host) is emailed.
+    if (new URL(req.url).searchParams.get('check') === '1') {
+      if (!v.ok) return rejected(v.errors, { eventId: v.eventId, checkOnly: true });
+      const replaces = await d.store.findRunningByEventId(v.event.eventId);
+      return json({
+        ok: true, checkOnly: true, event: v.event, warnings: v.warnings, replaces: replaces ? { runId: replaces.runId, name: replaces.name } : null,
+        guests: v.guests.map((g) => ({ ...g, testAddress: isTestAddress(g.email) })),
+        hostTestAddress: isTestAddress(v.event.hostEmail),
+      }, 200);
+    }
     if (!v.ok) {
       let hostNotified = false;
       if (v.hostEmail && isEmail(v.hostEmail) && !isTestAddress(v.hostEmail)) {
@@ -85,7 +95,7 @@ export async function POST(req: Request) {
     return json({
       ok: true, runId: run.runId, eventId: run.eventId, eventName: run.name, status: apiStatus(run),
       startedAt: run.firstEmailAt, closesAt: run.closesAt, guests: v.guests.length, warnings: v.warnings,
-      superseded, statusUrl: `/events/${encodeURIComponent(run.eventId)}`, reportUrl: `/api/events/${run.runId}/report`,
+      superseded, statusUrl: `/events/${run.runId}`, reportUrl: `/api/events/${run.runId}/report`,
     }, 201);
   } catch (e) {
     return json({ ok: false, status: 'error', errors: [{ sheet: null, row: null, field: null, message: 'Something went wrong while starting the event. Nothing was sent to guests.' }], detail: e instanceof Error ? e.message : String(e) }, 500);

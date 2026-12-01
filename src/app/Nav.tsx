@@ -6,7 +6,10 @@ const LINKS = [
   { href: '/', label: 'Home' },
   { href: '/events', label: 'Events' },
   { href: '/guests', label: 'Guests' },
+  { href: '/inbox', label: 'Inbox' },
+  { href: '/waitlist', label: 'Waitlist' },
   { href: '/reports', label: 'Reports' },
+  { href: '/evaluations', label: 'Tests' },
   { href: '/status', label: 'System' },
 ];
 

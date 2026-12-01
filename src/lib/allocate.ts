@@ -14,9 +14,9 @@ export interface Allocation {
  * - A later, smaller party may still take leftover seats (see README, open question 2).
  * - Silent guests are NO_REPLY; NO / OPT_OUT / unclear-after-clarification / unanswered clarification are DECLINED.
  */
-export function allocate(guests: GuestRow[], capacity: number): Allocation {
-  const statuses = new Map<string, { status: FinalStatus; seats: number }>();
-  const yes = guests
+/** Clear-yes guests in seating order: VIPs first, then time of the clear yes, then sheet order. */
+export function seatingQueue(guests: GuestRow[]): GuestRow[] {
+  return guests
     .filter((g) => g.answer === 'YES')
     .sort((a, b) => {
       if (a.vip !== b.vip) return a.vip ? -1 : 1;
@@ -25,6 +25,11 @@ export function allocate(guests: GuestRow[], capacity: number): Allocation {
       if (ta !== tb) return ta - tb;
       return a.order - b.order;
     });
+}
+
+export function allocate(guests: GuestRow[], capacity: number): Allocation {
+  const statuses = new Map<string, { status: FinalStatus; seats: number }>();
+  const yes = seatingQueue(guests);
 
   let left = capacity;
   let stopped = false; // strict (non-greedy) seating stops at the first party that does not fit

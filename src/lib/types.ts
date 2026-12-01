@@ -98,4 +98,6 @@ export interface ReplyParse {
   plusOnesVague: boolean;
   dietary: string[];
   confidence: number;
+  /** Which reader produced this: Gemini, or the rule-based fallback. */
+  reader?: 'gemini' | 'rules';
 }
