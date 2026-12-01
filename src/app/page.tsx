@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Ring, mmss, timeIST } from './ui';
+import { AddGuest, Ring, mmss, timeIST } from './ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -201,6 +201,13 @@ export default function Dashboard() {
         </div>
 
         <div>
+          {/* Add one guest */}
+          <div className="card add-card" style={{ marginBottom: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2 style={{ margin: 0 }}>Add a guest</h2><span className="pill">invited at once</span></div>
+            <p className="muted" style={{ fontSize: 13.5, margin: '6px 0 12px' }}>Forgot someone? Add a single email to a live event; they get the invitation right away and are counted like everyone else.</p>
+            <AddGuest events={live.map((e: any) => ({ eventId: e.eventId, runId: e.runId, name: e.name }))} onAdded={() => fetch('/api/dashboard').then((r) => r.json()).then((j) => !j.error && setD(j))} />
+          </div>
+
           {/* Needs your call */}
           <div className="card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2 style={{ margin: 0 }}>Needs your call</h2><span className={`pill ${d.attention.length ? 'warn' : ''}`}>{d.attention.length || 'all clear'}</span></div>

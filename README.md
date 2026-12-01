@@ -29,6 +29,7 @@ All responses are JSON (except the report, which is plain text). CORS is open.
 | `POST /api/events` | Upload a guest list. Multipart field `file` (any file field works) or the raw `.xlsx` as the body. A valid file **starts at once**. | `201 {ok, runId, eventId, eventName, status:"active", startedAt, closesAt, guests, warnings[], superseded[], statusUrl, reportUrl}` · `400 {ok:false, status:"rejected", errors:[{sheet,row,field,message}], problems[], hostNotified, guestsEmailed:0}` |
 | `GET /api/events` | All runs, newest first | `200 {runs:[{runId, eventId, eventName, status, startedAt, closesAt, capacity, guests, attending, seats}]}` |
 | `GET /api/events/:id` | One run (`:id` = runId, or an event ID for its newest run): status, counts, every guest's state, their words, our reply, host emails, activity | `200` · `404` |
+| `POST /api/events/:id/guests` | Add one guest to a live event (`{name, email, vip}`); they get the next guest ID and are invited at once. Also on the dashboard and event page ("Add a guest"). | `201 {ok, guestId, invited}` · `400` bad email · `409` duplicate or event closed |
 | `GET /api/events/:id/report` | The exact text of the host's `[EVENT_ID] Final headcount` email | `200 text/plain` · `409` before close |
 | `GET/POST /api/tick` | Scheduler step (see Architecture). Public on purpose: idempotent and locked. | `200 {runs, replies}` |
 | `GET /api/health` | `{ok:true, database, gmail, gemini, commit}`; `commit` is the deployed Git SHA | `200` · `503` |

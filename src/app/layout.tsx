@@ -109,6 +109,18 @@ details summary{cursor:pointer;padding:6px 0}
 .chip:hover{border-color:var(--brass)}
 a.card:active{transform:scale(.99)}
 
+/* ---------- add a guest ---------- */
+.addguest{display:grid;gap:10px}
+.addguest label{display:grid;gap:5px;font-size:12px;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+.addguest input[type=email],.addguest input:not([type]),.addguest select{font:inherit;font-size:15px;text-transform:none;letter-spacing:0;color:var(--ink);background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
+.addguest input:focus,.addguest select:focus{border-color:var(--brass);box-shadow:0 0 0 3px rgba(224,184,103,.18)}
+.addguest .vipbox{display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;color:var(--ink);letter-spacing:0}
+.addguest .vipbox input{width:18px;height:18px;accent-color:var(--brass)}
+.addguest .btn{justify-content:center}
+.add-card{border-color:rgba(111,211,154,.3);background:linear-gradient(160deg,rgba(111,211,154,.07),transparent 55%),var(--card)}
+.card.add-card .addguest{grid-template-columns:1fr}
+@media (min-width:980px){.events-add .addguest{grid-template-columns:1fr 1.3fr auto auto;align-items:end}}
+
 /* ---------- dashboard ---------- */
 .hero{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-top:20px;padding:28px 28px 26px;border-radius:24px;border:1px solid rgba(224,184,103,.25);
  background:radial-gradient(600px 220px at 85% 0%,rgba(224,184,103,.18),transparent 70%),radial-gradient(500px 220px at 0% 100%,rgba(111,211,154,.10),transparent 70%),linear-gradient(160deg,#152a1f,#0f1d16)}

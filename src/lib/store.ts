@@ -21,6 +21,7 @@ export interface Store {
   unlock(runId: string): Promise<void>;
   audit(runId: string, kind: string, detail: Record<string, unknown>, at: Date): Promise<void>;
   listRecentRuns(limit: number): Promise<RunRow[]>;
+  addGuest(guest: GuestRow): Promise<void>;
   listAudit(runId: string): Promise<AuditRow[]>;
 }
 
@@ -101,6 +102,11 @@ export class MemoryStore implements Store {
   }
   async audit(runId: string, kind: string, detail: Record<string, unknown>, at: Date) {
     this.auditLog.push({ runId, kind, detail, at });
+  }
+  async addGuest(guest: GuestRow) {
+    const list = this.guests.get(guest.runId) ?? [];
+    list.push({ ...guest });
+    this.guests.set(guest.runId, list);
   }
   async listRecentRuns(limit: number) {
     return [...this.runs.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit);

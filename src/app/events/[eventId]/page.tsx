@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { Bar, Outcomes, Ring, SeatPlan, fmtIST, mmss, timeIST } from '../../ui';
+import { AddGuest, Bar, Outcomes, Ring, SeatPlan, fmtIST, mmss, timeIST } from '../../ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const STATUS_PILL: Record<string, string> = { ATTENDING: '', 'ATTENDING (pending seating)': '', WAITLISTED: 'warn', CLARIFYING: 'blue', AWAITING: 'bad', NO_REPLY: 'bad', DECLINED: 'grey', 'OPTED OUT': 'grey', 'UNCLEAR (not attending)': 'grey' };
@@ -199,6 +199,13 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2>The email you received</h2>{final && <span className="pill">{final.status} {timeIST(run.finalSentAt)}</span>}</div>
             {final ? <><div className="muted" style={{ fontSize: 13 }}>Subject <span className="mono" style={{ color: 'var(--brass)' }}>{final.subject}</span></div><pre>{final.body}</pre></> : <p className="muted">Not sent.</p>}
           </div>
+        </div>
+      )}
+
+      {run.status === 'RUNNING' && (
+        <div className="card add-card events-add" style={{ marginTop: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}><h2 style={{ margin: 0 }}>Add a guest to {run.eventId}</h2><span className="muted" style={{ fontSize: 13 }}>They get the invitation straight away</span></div>
+          <div style={{ marginTop: 12 }}><AddGuest events={[{ eventId: run.eventId, runId: run.runId, name: run.name }]} onAdded={() => fetch(`/api/events/${params.eventId}`).then((r) => r.json()).then(setD)} /></div>
         </div>
       )}
 

@@ -176,6 +176,9 @@ export class PgStore implements Store {
   async audit(runId: string, kind: string, detail: Record<string, unknown>, at: Date) {
     await this.q(`insert into audit_log (run_id,kind,detail,at) values ($1,$2,$3::jsonb,$4)`, [runId, kind, JSON.stringify(detail), at.toISOString()]);
   }
+  async addGuest(guest: GuestRow) {
+    await this.insert('guests', guestTo(guest));
+  }
   async listRecentRuns(limit: number) {
     return (await this.q(`select * from runs order by created_at desc limit $1`, [limit])).map(runFrom);
   }

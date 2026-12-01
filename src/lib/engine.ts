@@ -259,6 +259,39 @@ async function closeRun(deps: Deps, run: RunRow, guests: GuestRow[], allowed: Se
 }
 
 /** Store an incoming email and tie it to a guest. Returns the run it belongs to, if any. */
+/**
+ * Adds one guest to a live event (from the dashboard) and invites them straight away.
+ * Same rules as the file: valid unique email; the guest gets the next free ID (G005, …).
+ */
+export async function addGuestToRun(
+  deps: Deps, runId: string, input: { name?: string; email: string; vip?: boolean },
+): Promise<{ ok: true; guest: GuestRow; invited: boolean } | { ok: false; status: number; error: string }> {
+  const { store } = deps;
+  const run = await store.getRun(runId);
+  if (!run) return { ok: false, status: 404, error: 'No such event.' };
+  if (run.status !== 'RUNNING') return { ok: false, status: 409, error: 'This event is no longer collecting RSVPs, so guests cannot be added.' };
+  if (run.closesAt && deps.now().getTime() >= run.closesAt.getTime()) return { ok: false, status: 409, error: 'The RSVP window has closed.' };
+  const email = (input.email ?? '').trim();
+  if (!/^[^\s@,;<>()]+@[^\s@,;<>()]+\.[^\s@,;<>()]{2,}$/.test(email)) return { ok: false, status: 400, error: `"${email}" is not a valid email address.` };
+  const guests = await store.listGuests(runId);
+  if (guests.some((g) => g.email.toLowerCase() === email.toLowerCase())) return { ok: false, status: 409, error: `${email} is already on this guest list.` };
+  if (guests.length >= CONFIG.MAX_GUESTS) return { ok: false, status: 409, error: `The guest list is full (${CONFIG.MAX_GUESTS}).` };
+  const nums = guests.map((g) => Number(/^G(\d+)$/i.exec(g.guestId)?.[1] ?? 0));
+  const next = Math.max(0, ...nums) + 1;
+  let guestId = `G${String(next).padStart(3, '0')}`;
+  while (guests.some((g) => g.guestId === guestId)) guestId = `G${String(Number(guestId.slice(1)) + 1).padStart(3, '0')}`;
+  const guest: GuestRow = {
+    runId, guestId, name: (input.name ?? '').trim(), email, vip: !!input.vip, order: Math.max(-1, ...guests.map((g) => g.order)) + 1,
+    answer: 'NONE', plusOnes: 0, dietary: [], decidedAt: null, remindersSent: 0, clarifySent: false, invited: false,
+    lastEmailedAt: null, finalStatus: null, seats: 0,
+  };
+  await store.addGuest(guest);
+  await store.audit(runId, 'guest_added', { guestId, email, vip: guest.vip }, deps.now());
+  await processRun(deps, runId); // sends the invitation now (locked + once-only, like any tick)
+  const after = (await store.listGuests(runId)).find((g) => g.guestId === guestId) ?? guest;
+  return { ok: true, guest: after, invited: after.invited };
+}
+
 export async function receiveEmail(deps: Deps, m: IncomingEmail, runs?: RunRow[]): Promise<{ runId: string | null }> {
   const { store } = deps;
   if (await store.hasInbound(m.providerId)) return { runId: null };

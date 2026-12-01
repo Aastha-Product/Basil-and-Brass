@@ -1,4 +1,5 @@
 'use client';
+import { useState as useStateCompat } from 'react';
 /* Small shared visuals: ring, seat plan, bars. No external libraries. */
 
 export function Ring({ value, max, size = 140, stroke = 12, color = 'var(--green)', children }: { value: number; max: number; size?: number; stroke?: number; color?: string; children?: React.ReactNode }) {
@@ -67,3 +68,44 @@ export const mmss = (ms: number) => {
   const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000);
   return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}:${String(s).padStart(2, '0')}`;
 };
+
+/** Add one guest (name, email, VIP) to a live event; they are invited straight away. */
+export function AddGuest({ events, onAdded }: { events: { eventId: string; runId: string; name: string }[]; onAdded?: () => void }) {
+  const [runId, setRunId] = useStateCompat(events[0]?.runId ?? '');
+  const [name, setName] = useStateCompat('');
+  const [email, setEmail] = useStateCompat('');
+  const [vip, setVip] = useStateCompat(false);
+  const [busy, setBusy] = useStateCompat(false);
+  const [msg, setMsg] = useStateCompat<{ ok: boolean; text: string } | null>(null);
+  const target = events.find((e) => e.runId === runId) ?? events[0];
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!target) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await fetch(`/api/events/${target.runId}/guests`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, email, vip }) });
+      const j = await r.json();
+      if (j.ok) {
+        setMsg({ ok: true, text: `${j.guestId} added to ${j.eventId}. ${j.invited ? 'Invitation sent.' : 'Invitation goes out on the next tick.'}` });
+        setName(''); setEmail(''); setVip(false);
+        onAdded?.();
+      } else setMsg({ ok: false, text: j.error ?? 'Could not add the guest.' });
+    } catch { setMsg({ ok: false, text: 'Could not reach the server.' }); }
+    setBusy(false);
+  }
+
+  if (!events.length) return <p className="muted" style={{ margin: 0 }}>Start an event first; then you can add individual guests here.</p>;
+  return (
+    <form onSubmit={submit} className="addguest">
+      {events.length > 1 && (
+        <label>Event<select value={target?.runId} onChange={(e) => setRunId(e.target.value)}>{events.map((e) => <option key={e.runId} value={e.runId}>{e.eventId} · {e.name}</option>)}</select></label>
+      )}
+      <label>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Guest name" /></label>
+      <label>Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="guest@example.com" /></label>
+      <label className="vipbox"><input type="checkbox" checked={vip} onChange={(e) => setVip(e.target.checked)} /> VIP</label>
+      <button className="btn" disabled={busy || !email}>{busy ? 'Inviting…' : `Invite to ${target?.eventId}`}</button>
+      {msg && <div className={`msg ${msg.ok ? 'ok' : 'bad'}`} style={{ marginTop: 4 }}>{msg.text}</div>}
+    </form>
+  );
+}

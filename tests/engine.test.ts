@@ -310,3 +310,26 @@ describe('bounces', () => {
     expect(finalEmail(gateway)[0].text).toContain('G001 | NO_REPLY | 0');
   });
 });
+
+import { addGuestToRun } from '@/lib/engine';
+describe('adding one guest from the dashboard', () => {
+  it('adds the next guest ID, invites at once, and the guest flows through reminders and the report', async () => {
+    const { deps, gateway, advance, store } = setup();
+    const run = await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com'), G('G002', 'Ravi', 'ravi@x.com')]);
+    advance(2);
+    const r = await addGuestToRun(deps, run.runId, { name: 'Asha', email: ' Asha@X.com ', vip: true });
+    expect(r.ok && r.guest.guestId).toBe('G003');
+    expect(r.ok && r.invited).toBe(true);
+    expect(gateway.sent.filter((s) => s.to === 'Asha@X.com')).toHaveLength(1);
+    const dup = await addGuestToRun(deps, run.runId, { email: 'neha@x.com' });
+    expect(dup.ok).toBe(false);
+    const bad = await addGuestToRun(deps, run.runId, { email: 'nope' });
+    expect(bad.ok).toBe(false);
+    for (let i = 0; i < 50; i++) { advance(1); await tick(deps); }
+    expect(finalEmail(gateway)[0].text.split('\n')[2]).toBe('G003 | NO_REPLY | 0');
+    expect(gateway.sent.filter((s) => s.subject === '[EV-01] ESCALATION [G003]')).toHaveLength(1);
+    const closed = await addGuestToRun(deps, run.runId, { email: 'late@x.com' });
+    expect(closed.ok).toBe(false);
+    expect((await store.listGuests(run.runId))).toHaveLength(3);
+  });
+});
