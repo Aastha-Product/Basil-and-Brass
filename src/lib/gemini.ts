@@ -4,7 +4,11 @@ export type ReplyParser = (text: string) => Promise<ReplyParse | null>;
 
 /** Drop quoted history so the model reads only what the guest just wrote. */
 export function stripQuoted(text: string): string {
-  const lines = text.replace(/\r/g, '').split('\n');
+  let body = text.replace(/\r/g, '');
+  // Gmail/Outlook often wrap "On <date> <name> <address> wrote:" over two or three lines: cut there.
+  const header = /(^|\n)[ \t]*On [^\n]{3,200}(\n[^\n]{0,200}){0,2}?wrote:[ \t]*(\n|$)/i.exec(body);
+  if (header) body = body.slice(0, header.index);
+  const lines = body.split('\n');
   const out: string[] = [];
   for (const line of lines) {
     if (/^\s*>/.test(line)) continue;

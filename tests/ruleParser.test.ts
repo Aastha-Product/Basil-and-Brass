@@ -53,3 +53,14 @@ describe('backup reply reader (used only when Gemini fails)', () => {
     expect((await throws("can't make it"))!.intent).toBe('declining');
   });
 });
+
+import { stripQuoted } from '../src/lib/gemini';
+describe('stripQuoted', () => {
+  it('cuts a wrapped Gmail "On ... wrote:" header and the quoted invite', () => {
+    const body = 'Yes, I will be there with my wife. She is vegetarian.\n\nOn Tue, Dec 1, 2026 at 6:14 PM Basil & Brass Events <\naasthapandey214@gmail.com> wrote:\n\n> Hello Aastha,\n> You are invited';
+    expect(stripQuoted(body)).toBe('Yes, I will be there with my wife. She is vegetarian.');
+  });
+  it('keeps a reply that merely mentions "on" and "wrote"', () => {
+    expect(stripQuoted('On second thought I wrote back late, yes I am coming')).toBe('On second thought I wrote back late, yes I am coming');
+  });
+});
