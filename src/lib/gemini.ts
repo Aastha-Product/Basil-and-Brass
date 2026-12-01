@@ -25,7 +25,7 @@ Return JSON only. Fields:
 - intent: "attending" if they clearly say they are coming; "declining" if they clearly say they are not; "opt_out" if they ask not to be contacted again; otherwise "unclear" (for example "maybe", "let me check", or no answer).
 - plus_ones: number of EXTRA people they say they are bringing (0 if none are mentioned; "my wife" is 1).
 - plus_ones_vague: true if they bring people but the number is not clear (for example "a few friends").
-- dietary: short dietary requirements stated for themselves or their guests (for example "vegetarian", "gluten-free"); empty list if none.
+- dietary: ONE ENTRY PER PERSON who has a requirement, for the guest and anyone they bring (for example "my wife and I are vegetarian" → ["vegetarian","vegetarian"]; "I am Jain, my colleague is vegan" → ["jain","vegan"]); empty list if none.
 - confidence: your confidence from 0 to 1 that intent and plus_ones are right.`;
 
 const SCHEMA = {

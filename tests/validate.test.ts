@@ -13,24 +13,26 @@ describe('validateWorkbook', () => {
       expect(r.guests[0]).toMatchObject({ guestId: 'G001', vip: true });
     }
   });
-  it('rejects garbage bytes', async () => {
-    const r = await validateWorkbook(Buffer.from('not an excel file'));
-    expect(r.ok).toBe(false);
+  it('rejects garbage bytes and an empty file', async () => {
+    expect((await validateWorkbook(Buffer.from('not an excel file'))).ok).toBe(false);
+    const e = await validateWorkbook(Buffer.alloc(0));
+    expect(e.ok).toBe(false);
+    if (!e.ok) expect(e.problems[0]).toMatch(/0 bytes/);
   });
   it('rejects a missing Guests sheet', async () => {
     const r = await validateWorkbook(await makeXlsx({ omitGuests: true }));
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.problems.join(' ')).toMatch(/Missing sheet: "Guests"/);
+    if (!r.ok) expect(r.problems.join(' ')).toMatch(/Sheet 'Guests' is missing/);
   });
   it('rejects a missing Event sheet', async () => {
     const r = await validateWorkbook(await makeXlsx({ guests: ok, omitEvent: true }));
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.problems.join(' ')).toMatch(/Missing sheet: "Event"/);
+    if (!r.ok) expect(r.problems.join(' ')).toMatch(/Sheet 'Event' is missing/);
   });
   it('rejects an empty guest list', async () => {
     const r = await validateWorkbook(await makeXlsx({ guests: [] }));
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.problems.join(' ')).toMatch(/guest list is empty/);
+    if (!r.ok) expect(r.problems.join(' ')).toMatch(/Guest list is empty/);
   });
   it('rejects a guest with no email, naming the guest', async () => {
     const r = await validateWorkbook(await makeXlsx({ guests: [...ok, ['G002', 'No Mail', null, 'No']] }));
@@ -44,7 +46,8 @@ describe('validateWorkbook', () => {
       const p = r.problems.join(' | ');
       expect(p).toMatch(/not a valid email/);
       expect(p).toMatch(/also used by/);
-      expect(p).toMatch(/already used/);
+      expect(p).toMatch(/G2 is also used in row/);
+      expect(r.errors.every((e) => e.sheet === 'Guests' && typeof e.row === 'number')).toBe(true);
     }
   });
   it('rejects an event with no host email and says so', async () => {
@@ -55,20 +58,33 @@ describe('validateWorkbook', () => {
       expect(r.hostEmail).toBeNull();
     }
   });
-  it('rejects bad numbers and a bad vip value', async () => {
-    const r = await validateWorkbook(await makeXlsx({ guests: [['G1', 'A', 'a@b.com', 'maybe']], event: ['EV-01', 'D', 0, 'h@b.com', 'x', -5] }));
+  it('rejects bad numbers, naming each field, and lists every problem at once', async () => {
+    const r = await validateWorkbook(await makeXlsx({ guests: [['G1', 'A', 'a@b.com', 'No']], event: ['EV-01', 'D', 0, 'h@b.com', 'x', -5] }));
     expect(r.ok).toBe(false);
     if (!r.ok) {
       const p = r.problems.join(' | ');
       expect(p).toMatch(/venue_capacity/);
       expect(p).toMatch(/reminder_gap_minutes/);
       expect(p).toMatch(/rsvp_window_minutes/);
-      expect(p).toMatch(/vip must be Yes or No/);
+      expect(r.errors.map((e) => e.field)).toEqual(['venue_capacity', 'reminder_gap_minutes', 'rsvp_window_minutes']);
       expect(r.hostEmail).toBe('h@b.com'); // host can still be told
     }
   });
-  it('rejects a missing column and a second event row', async () => {
-    const r1 = await validateWorkbook(await makeXlsx({ guests: ok, guestHeader: ['guest_id', 'name', 'email'] }));
+  it('accepts a missing vip column or odd vip values with a warning (VIP defaults to No)', async () => {
+    const r1 = await validateWorkbook(await makeXlsx({ guests: [['G001', 'Neha', 'n@b.com']], guestHeader: ['guest_id', 'name', 'email'] }));
+    expect(r1.ok).toBe(true);
+    if (r1.ok) { expect(r1.guests[0].vip).toBe(false); expect(r1.warnings.join(' ')).toMatch(/no "vip" column/); }
+    const r3 = await validateWorkbook(await makeXlsx({ guests: [['G1', 'A', 'a@b.com', 'maybe']] }));
+    expect(r3.ok).toBe(true);
+    if (r3.ok) { expect(r3.guests[0].vip).toBe(false); expect(r3.warnings.join(' ')).toMatch(/Unrecognised vip value/); }
+  });
+  it('accepts gap >= window with a warning', async () => {
+    const r = await validateWorkbook(await makeXlsx({ guests: ok, event: ['EV-01', 'D', 10, 'h@b.com', 30, 20] }));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.warnings.join(' ')).toMatch(/no reminders will be sent/);
+  });
+  it('rejects a second event row and a missing required column', async () => {
+    const r1 = await validateWorkbook(await makeXlsx({ guests: ok, guestHeader: ['guest_id', 'name', 'vip'] }));
     expect(r1.ok).toBe(false);
     const r2 = await validateWorkbook(await makeXlsx({ guests: ok, event: null }));
     expect(r2.ok).toBe(false);

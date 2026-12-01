@@ -53,7 +53,9 @@ export function ruleParse(text: string): ReplyParse {
   if (no) return { intent: 'declining', plusOnes: 0, plusOnesVague: false, dietary: [], confidence: 0.8 };
   if (yes) {
     const p = plusOnes(t);
-    return { intent: 'attending', plusOnes: p.n, plusOnesVague: p.vague || !Number.isFinite(p.n), dietary, confidence: 0.8 };
+    const everyone = /\b(both|all of us|we are all|we're all|everyone|all vegetarian|all vegan)\b/.test(t);
+    const perPerson = everyone && Number.isFinite(p.n) ? dietary.flatMap((d) => Array(1 + p.n).fill(d)) : dietary;
+    return { intent: 'attending', plusOnes: p.n, plusOnesVague: p.vague || !Number.isFinite(p.n), dietary: perPerson, confidence: 0.8 };
   }
   return unclear;
 }

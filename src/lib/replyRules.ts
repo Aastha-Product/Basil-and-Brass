@@ -38,7 +38,7 @@ export function applyReply(guest: GuestRow, parsed: ReplyParse | null, rawText: 
     const patch: Partial<GuestRow> = {
       answer: 'YES',
       plusOnes: parsed.plusOnes,
-      dietary: normaliseDietary(parsed.dietary),
+      dietary: normaliseDietary(parsed.dietary, 1 + parsed.plusOnes),
     };
     if (guest.answer !== 'YES') patch.decidedAt = receivedAt;
     return { patch, sendClarify: false, reason: 'attending' };
@@ -54,11 +54,32 @@ export function applyReply(guest: GuestRow, parsed: ReplyParse | null, rawText: 
   return { patch: { answer: 'UNCLEAR_FINAL' }, sendClarify: false, reason: 'still unclear: counted as not attending' };
 }
 
-export function normaliseDietary(list: string[] | undefined): string[] {
+/** Report categories, in the order they are listed when counts tie. */
+export const DIET_CATEGORIES = ['Vegetarian', 'Vegan', 'Jain', 'Gluten-free', 'Nut allergy', 'Dairy-free', 'Halal', 'Other'] as const;
+
+/** Maps free text ("veg", "no gluten", "peanut allergy") to one report category, or null for "none". */
+export function dietCategory(raw: string): string | null {
+  const t = String(raw).trim().toLowerCase();
+  if (!t || ['none', 'no', 'n/a', 'na', 'nil', 'nothing', 'no restrictions', 'no dietary requirements'].includes(t)) return null;
+  if (/\bvegan\b/.test(t)) return 'Vegan';
+  if (/\bjain\b/.test(t)) return 'Jain';
+  if (/gluten|c(o)?eliac/.test(t)) return 'Gluten-free';
+  if (/\bnut|peanut|almond|cashew/.test(t)) return 'Nut allergy';
+  if (/dairy|lactose|milk/.test(t)) return 'Dairy-free';
+  if (/\bhalal\b/.test(t)) return 'Halal';
+  if (/\bveg(etarian|gie|g)?\b|\bvegetarian/.test(t)) return 'Vegetarian';
+  return 'Other';
+}
+
+/**
+ * One entry per person with a requirement (so "my wife and I are vegetarian" counts 2),
+ * normalised to the report categories and capped at the party size.
+ */
+export function normaliseDietary(list: string[] | undefined, partySize = 11): string[] {
   const out: string[] = [];
   for (const raw of list ?? []) {
-    const t = String(raw).trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 40);
-    if (t && !['none', 'no', 'n/a', 'nil', 'nothing'].includes(t) && !out.includes(t)) out.push(t);
+    const c = dietCategory(raw);
+    if (c) out.push(c);
   }
-  return out.slice(0, 8);
+  return out.slice(0, Math.max(1, partySize));
 }

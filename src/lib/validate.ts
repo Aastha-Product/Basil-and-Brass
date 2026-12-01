@@ -1,12 +1,17 @@
 import ExcelJS from 'exceljs';
 import type { ParsedEvent, ParsedGuest } from './types';
 
-export type ValidationResult =
-  | { ok: true; event: ParsedEvent; guests: ParsedGuest[] }
-  | { ok: false; problems: string[]; hostEmail: string | null; eventId: string | null };
+/** One problem in the file, located as precisely as possible. */
+export interface FileError { sheet: string | null; row: number | null; field: string | null; message: string }
 
+export type ValidationResult =
+  | { ok: true; event: ParsedEvent; guests: ParsedGuest[]; warnings: string[] }
+  | { ok: false; errors: FileError[]; problems: string[]; hostEmail: string | null; eventId: string | null };
+
+export const MAX_GUESTS = 1000;
 const EMAIL_RE = /^[^\s@,;<>()]+@[^\s@,;<>()]+\.[^\s@,;<>()]{2,}$/;
 export const isEmail = (s: string) => EMAIL_RE.test(s);
+const ID_RE = /^[A-Za-z0-9_.-]+$/;
 
 function cellText(cell: ExcelJS.Cell | undefined): string {
   if (!cell) return '';
@@ -28,14 +33,20 @@ function findSheet(wb: ExcelJS.Workbook, name: string): ExcelJS.Worksheet | unde
   return wb.worksheets.find((w) => w.name.trim().toLowerCase() === name);
 }
 
-function readTable(ws: ExcelJS.Worksheet) {
-  const headerRow = ws.getRow(1);
+/** Header row = first row with any text (tolerates a title row above it). Headers are matched case-insensitively. */
+function readTable(ws: ExcelJS.Worksheet, expect: string[]) {
+  let headerRowNo = 1;
+  for (let r = 1; r <= Math.min(ws.rowCount, 5); r++) {
+    const texts: string[] = [];
+    ws.getRow(r).eachCell({ includeEmpty: false }, (c) => { texts.push(cellText(c).toLowerCase().replace(/\s+/g, '_')); });
+    if (texts.some((t) => expect.includes(t))) { headerRowNo = r; break; }
+  }
   const headers: string[] = [];
-  headerRow.eachCell({ includeEmpty: true }, (cell, col) => {
-    headers[col] = cellText(cell).toLowerCase();
+  ws.getRow(headerRowNo).eachCell({ includeEmpty: true }, (cell, col) => {
+    headers[col] = cellText(cell).toLowerCase().replace(/\s+/g, '_');
   });
   const rows: { rowNumber: number; get: (h: string) => string }[] = [];
-  for (let r = 2; r <= ws.rowCount; r++) {
+  for (let r = headerRowNo + 1; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
     let any = false;
     const map: Record<string, string> = {};
@@ -51,100 +62,118 @@ function readTable(ws: ExcelJS.Worksheet) {
 }
 
 function positiveInt(raw: string): number | null {
-  if (!/^\d+(\.0+)?$/.test(raw.trim())) return null;
+  if (!/^\s*\d+(\.0+)?\s*$/.test(raw)) return null;
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
+const VIP_YES = ['yes', 'y', 'true', '1', 'vip'];
+const VIP_NO = ['', 'no', 'n', 'false', '0', '-'];
+
 export async function validateWorkbook(buf: Buffer | ArrayBuffer | Uint8Array): Promise<ValidationResult> {
-  const problems: string[] = [];
+  const errors: FileError[] = [];
+  const warnings: string[] = [];
+  const err = (sheet: string | null, row: number | null, field: string | null, message: string) => errors.push({ sheet, row, field, message });
+  const fail = (hostEmail: string | null, eventId: string | null): ValidationResult => ({
+    ok: false, errors, problems: errors.map((e) => e.message), hostEmail, eventId,
+  });
+
+  const size = (buf as { byteLength?: number }).byteLength ?? 0;
+  if (!size) { err(null, null, null, 'The file is empty (0 bytes). Upload the guest-list .xlsx made from the template.'); return fail(null, null); }
+
   const wb = new ExcelJS.Workbook();
   try {
     await wb.xlsx.load(buf as ArrayBuffer);
   } catch {
-    return { ok: false, problems: ['The file could not be read. Upload an .xlsx file made from the template.'], hostEmail: null, eventId: null };
+    err(null, null, null, 'The file could not be read as an Excel workbook. Upload an .xlsx file made from the template.');
+    return fail(null, null);
   }
 
   const guestWs = findSheet(wb, 'guests');
   const eventWs = findSheet(wb, 'event');
-  if (!guestWs) problems.push('Missing sheet: "Guests".');
-  if (!eventWs) problems.push('Missing sheet: "Event".');
+  if (!guestWs) err('Guests', null, null, "Sheet 'Guests' is missing. Add a sheet named Guests with columns guest_id, name, email, vip.");
+  if (!eventWs) err('Event', null, null, "Sheet 'Event' is missing. Add a sheet named Event with one row of event details.");
 
   let event: ParsedEvent | null = null;
   let hostEmailForReport: string | null = null;
   let eventIdForReport: string | null = null;
 
   if (eventWs) {
-    const { headers, rows } = readTable(eventWs);
     const need = ['event_id', 'event_name', 'venue_capacity', 'host_email', 'reminder_gap_minutes', 'rsvp_window_minutes'];
-    const missingCols = need.filter((h) => !headers.includes(h));
-    if (missingCols.length) problems.push(`Event sheet is missing column(s): ${missingCols.join(', ')}.`);
-    if (rows.length === 0) problems.push('Event sheet has no event row.');
-    else if (rows.length > 1) problems.push('Event sheet must have exactly one event row; found ' + rows.length + '.');
-    if (!missingCols.length && rows.length === 1) {
+    const { headers, rows } = readTable(eventWs, need);
+    const missingCols = need.filter((h) => h !== 'event_name' && !headers.includes(h));
+    for (const c of missingCols) err('Event', 1, c, `Event sheet is missing the column "${c}".`);
+    if (rows.length === 0) err('Event', 2, null, 'Event sheet has no event row. Fill in one row under the headers.');
+    else if (rows.length > 1) err('Event', rows[1].rowNumber, null, `Event sheet must have exactly one event row; found ${rows.length}.`);
+    if (!missingCols.length && rows.length >= 1) {
       const r = rows[0];
+      const row = r.rowNumber;
       const eventId = r.get('event_id');
-      const name = r.get('event_name');
       const hostEmail = r.get('host_email');
       eventIdForReport = eventId || null;
       if (hostEmail && isEmail(hostEmail)) hostEmailForReport = hostEmail;
-      if (!eventId) problems.push('Event row: event_id is missing.');
-      else if (!/^[A-Za-z0-9_-]+$/.test(eventId)) problems.push('Event row: event_id may only contain letters, digits, "-" and "_".');
-      if (!name) problems.push('Event row: event_name is missing.');
-      if (!hostEmail) problems.push('Event row: host_email is missing, so the host cannot be told about problems or the headcount.');
-      else if (!isEmail(hostEmail)) problems.push(`Event row: host_email "${hostEmail}" is not a valid email address.`);
+      if (!eventId) err('Event', row, 'event_id', 'event_id is missing.');
+      else if (!ID_RE.test(eventId)) err('Event', row, 'event_id', `event_id "${eventId}" may only contain letters, digits, ".", "-" and "_".`);
+      if (!hostEmail) err('Event', row, 'host_email', 'host_email is missing, so the host cannot be told about problems or the headcount.');
+      else if (!isEmail(hostEmail)) err('Event', row, 'host_email', `host_email "${hostEmail}" is not a valid email address.`);
       const capacity = positiveInt(r.get('venue_capacity'));
-      if (capacity === null) problems.push('Event row: venue_capacity must be a positive whole number.');
+      if (capacity === null) err('Event', row, 'venue_capacity', `venue_capacity must be a whole number above 0 (found "${r.get('venue_capacity')}").`);
       const gap = positiveInt(r.get('reminder_gap_minutes'));
-      if (gap === null) problems.push('Event row: reminder_gap_minutes must be a positive whole number.');
+      if (gap === null) err('Event', row, 'reminder_gap_minutes', `reminder_gap_minutes must be a whole number above 0 (found "${r.get('reminder_gap_minutes')}").`);
       const win = positiveInt(r.get('rsvp_window_minutes'));
-      if (win === null) problems.push('Event row: rsvp_window_minutes must be a positive whole number.');
-      if (eventId && name && hostEmail && isEmail(hostEmail) && capacity !== null && gap !== null && win !== null && /^[A-Za-z0-9_-]+$/.test(eventId)) {
-        event = { eventId, name, capacity, hostEmail, reminderGapMin: gap, windowMin: win };
+      if (win === null) err('Event', row, 'rsvp_window_minutes', `rsvp_window_minutes must be a whole number above 0 (found "${r.get('rsvp_window_minutes')}").`);
+      if (gap !== null && win !== null && gap >= win) warnings.push(`reminder_gap_minutes (${gap}) is not shorter than rsvp_window_minutes (${win}), so no reminders will be sent.`);
+      if (eventId && ID_RE.test(eventId) && hostEmail && isEmail(hostEmail) && capacity !== null && gap !== null && win !== null) {
+        event = { eventId, name: r.get('event_name') || eventId, capacity, hostEmail, reminderGapMin: gap, windowMin: win };
       }
     }
   }
 
   const guests: ParsedGuest[] = [];
   if (guestWs) {
-    const { headers, rows } = readTable(guestWs);
-    const need = ['guest_id', 'name', 'email', 'vip'];
-    const missingCols = need.filter((h) => !headers.includes(h));
-    if (missingCols.length) problems.push(`Guests sheet is missing column(s): ${missingCols.join(', ')}.`);
-    else if (rows.length === 0) problems.push('The guest list is empty.');
-    else {
+    const { headers, rows } = readTable(guestWs, ['guest_id', 'name', 'email', 'vip']);
+    const missingCols = ['guest_id', 'email'].filter((h) => !headers.includes(h));
+    for (const c of missingCols) err('Guests', 1, c, `Guests sheet is missing the column "${c}".`);
+    const hasVip = headers.includes('vip');
+    if (!missingCols.length && !hasVip) warnings.push('The Guests sheet has no "vip" column, so every guest is treated as non-VIP.');
+    if (!missingCols.length && rows.length === 0) err('Guests', 2, null, 'Guest list is empty. Add at least one guest under the headers.');
+    else if (rows.length > MAX_GUESTS) err('Guests', null, null, `Guest list has ${rows.length} guests; the limit is ${MAX_GUESTS} per event.`);
+    else if (!missingCols.length) {
       const seenIds = new Map<string, number>();
-      const seenEmails = new Map<string, string>();
+      const seenEmails = new Map<string, { row: number; id: string }>();
+      const oddVip: string[] = [];
       for (const r of rows) {
+        const row = r.rowNumber;
         const id = r.get('guest_id');
         const name = r.get('name');
-        const email = r.get('email');
-        const vipRaw = r.get('vip').toLowerCase();
-        const label = id ? `guest ${id} (row ${r.rowNumber})` : `row ${r.rowNumber}`;
+        const email = r.get('email').trim();
+        const label = id ? `Guest ${id} (row ${row})` : `Row ${row}`;
         let rowOk = true;
-        if (!id) { problems.push(`Guests ${label}: guest_id is missing.`); rowOk = false; }
-        else if (!/^[A-Za-z0-9_-]+$/.test(id)) { problems.push(`Guests ${label}: guest_id may only contain letters, digits, "-" and "_".`); rowOk = false; }
-        else if (seenIds.has(id)) { problems.push(`Guests ${label}: guest_id ${id} is already used in row ${seenIds.get(id)}.`); rowOk = false; }
-        else seenIds.set(id, r.rowNumber);
-        if (!name) { problems.push(`Guests ${label}: name is missing.`); rowOk = false; }
-        if (!email) { problems.push(`Guests ${label}: email is missing.`); rowOk = false; }
-        else if (!isEmail(email)) { problems.push(`Guests ${label}: "${email}" is not a valid email address.`); rowOk = false; }
+        if (!id) { err('Guests', row, 'guest_id', `${label}: guest_id is missing.`); rowOk = false; }
+        else if (!ID_RE.test(id)) { err('Guests', row, 'guest_id', `${label}: guest_id may only contain letters, digits, ".", "-" and "_".`); rowOk = false; }
+        else if (seenIds.has(id)) { err('Guests', row, 'guest_id', `${label}: guest_id ${id} is also used in row ${seenIds.get(id)}.`); rowOk = false; }
+        else seenIds.set(id, row);
+        if (!email) { err('Guests', row, 'email', `${label}: email is missing.`); rowOk = false; }
+        else if (!isEmail(email)) { err('Guests', row, 'email', `${label}: "${email}" is not a valid email address.`); rowOk = false; }
         else {
           const key = email.toLowerCase();
-          if (seenEmails.has(key)) { problems.push(`Guests ${label}: email ${email} is also used by ${seenEmails.get(key)}.`); rowOk = false; }
-          else seenEmails.set(key, id || `row ${r.rowNumber}`);
+          const prev = seenEmails.get(key);
+          if (prev) { err('Guests', row, 'email', `${label}: email ${email} is also used by ${prev.id || 'a guest'} in row ${prev.row}.`); rowOk = false; }
+          else seenEmails.set(key, { row, id });
         }
+        const vipRaw = hasVip ? r.get('vip').trim().toLowerCase() : '';
         let vip = false;
-        if (['yes', 'y', 'true', '1'].includes(vipRaw)) vip = true;
-        else if (['', 'no', 'n', 'false', '0'].includes(vipRaw)) vip = false;
-        else { problems.push(`Guests ${label}: vip must be Yes or No, found "${r.get('vip')}".`); rowOk = false; }
+        if (VIP_YES.includes(vipRaw)) vip = true;
+        else if (!VIP_NO.includes(vipRaw)) oddVip.push(`${id || 'row ' + row} ("${r.get('vip')}")`);
         if (rowOk) guests.push({ guestId: id, name, email, vip });
       }
+      if (oddVip.length) warnings.push(`Unrecognised vip value for ${oddVip.join(', ')}; treated as not VIP. Use Yes or No.`);
     }
   }
 
-  if (problems.length || !event) {
-    return { ok: false, problems: problems.length ? problems : ['The file is incomplete.'], hostEmail: hostEmailForReport, eventId: eventIdForReport };
+  if (errors.length || !event) {
+    if (!errors.length) err(null, null, null, 'The file is incomplete.');
+    return fail(hostEmailForReport, eventIdForReport);
   }
-  return { ok: true, event, guests };
+  return { ok: true, event, guests, warnings };
 }

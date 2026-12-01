@@ -16,7 +16,7 @@ export interface RunRow {
   hostEmail: string;
   reminderGapMin: number;
   windowMin: number;
-  status: 'RUNNING' | 'CLOSED';
+  status: 'RUNNING' | 'CLOSED' | 'SUPERSEDED';
   firstEmailAt: Date | null;
   closesAt: Date | null;
   finalSentAt: Date | null;
@@ -43,7 +43,7 @@ export interface GuestRow {
   seats: number;
 }
 
-export type OutKind = 'INVITE' | 'REMINDER_1' | 'REMINDER_2' | 'CLARIFY' | 'CONFIRM' | 'WAITLIST' | 'FINAL' | 'ESCALATION' | 'REJECTION';
+export type OutKind = 'INVITE' | 'REMINDER_1' | 'REMINDER_2' | 'CLARIFY' | 'CONFIRM' | 'SEATED' | 'WAITLIST' | 'FINAL' | 'ESCALATION' | 'REJECTION';
 
 export interface OutboundRow {
   runId: string;

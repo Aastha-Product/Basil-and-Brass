@@ -8,10 +8,10 @@ const pillFor = (s: string) => (s.startsWith('ATTENDING') ? '' : s === 'WAITLIST
 function activityText(a: any): string {
   const d = a.detail ?? {};
   switch (a.kind) {
-    case 'run_started': return `File checked: ${d.guests} guests. Invitations going out.`;
     case 'window_started': return `First invitation sent. RSVPs close at ${fmt(d.closesAt)}.`;
     case 'reply': return `Reply from ${d.guestId}: ${d.outcome}.`;
     case 'run_stopped': return `Event stopped: ${d.reason}. Upload the file again to restart.`;
+    case 'run_started': return `File checked: ${d.guests} guests. Invitations going out; RSVPs close at ${fmt(d.closesAt)}.`;
     case 'run_closed': return `RSVPs closed. Final headcount ${d.totalHeadcount} sent to the host.`;
     default: return `${a.kind} ${JSON.stringify(d)}`;
   }
@@ -40,7 +40,7 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
   return (
     <main>
       <p><a href="/">← Dashboard</a></p>
-      <div><span className="pill">{run.eventId}</span> <span className={`pill ${run.status === 'CLOSED' ? 'grey' : ''}`}>{run.status === 'CLOSED' ? (run.finalSentAt ? 'Closed · headcount sent' : 'Stopped · nothing sent') : 'Collecting RSVPs'}</span></div>
+      <div><span className="pill">{run.eventId}</span> <span className={`pill ${run.status === 'CLOSED' ? 'grey' : ''}`}>{run.status === 'CLOSED' ? (run.finalSentAt ? 'Closed · headcount sent' : 'Stopped · nothing sent') : run.status === 'SUPERSEDED' ? 'Replaced by a newer upload' : 'Collecting RSVPs'}</span></div>
       <h1>{run.name}</h1>
       <p className="muted">{c.total} guests · {run.capacity} seats · reports to {run.hostEmail} · started {fmt(run.createdAt)} · reminders every {run.reminderGapMin} min · window {run.windowMin} min</p>
 

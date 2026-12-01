@@ -27,7 +27,7 @@ describe('engine', () => {
     for (let i = 0; i < 60; i++) { advance(1); await tick(deps); }
     expect(to(gateway, 'neha@x.com').filter((s) => s.subject.includes('Reminder'))).toHaveLength(2);
     // invite + one confirmation of the "yes", and no reminders
-    expect(to(gateway, 'ravi@x.com').map((s) => s.subject)).toEqual(['[EV-01] Annual Client Dinner: will you join us?', '[EV-01] Thank you, your reply for Annual Client Dinner is recorded']);
+    expect(to(gateway, 'ravi@x.com').map((s) => s.subject)).toEqual(['[EV-01] Annual Client Dinner: will you join us?', '[EV-01] Thank you, your reply for Annual Client Dinner is recorded', "[EV-01] You're confirmed"]);
     // reminders fall at +15 and +30 minutes
   });
 
@@ -42,7 +42,7 @@ describe('engine', () => {
     const confirm = neha.find((s) => s.subject.includes('recorded'))!;
     expect(confirm.text).toContain('Hello Neha');
     expect(confirm.text).toContain('you and 1 guest (2 seats)');
-    expect(confirm.text).toContain('vegetarian');
+    expect(confirm.text).toContain('Vegetarian');
     expect(to(gateway, 'ravi@x.com')).toHaveLength(1); // invite only
   });
 
@@ -64,7 +64,7 @@ describe('engine', () => {
     const f = finalEmail(gateway);
     expect(f).toHaveLength(1);
     expect(f[0].to).toBe('host@example.com');
-    expect(f[0].text).toBe(['G001 | ATTENDING | 2', 'G002 | DECLINED | 0', 'G003 | NO_REPLY | 0', 'G004 | NO_REPLY | 0', '', 'Total headcount: 2', 'Dietary requirements:', 'vegetarian: 1'].join('\n'));
+    expect(f[0].text).toBe(['G001 | ATTENDING | 2', 'G002 | DECLINED | 0', 'G003 | NO_REPLY | 0', 'G004 | NO_REPLY | 0', '', 'Total headcount: 2', '', 'Dietary requirements:', 'Vegetarian: 1'].join('\n'));
     await tick(deps);
     expect(finalEmail(gateway)).toHaveLength(1); // exactly once
   });
@@ -106,14 +106,15 @@ describe('engine', () => {
     expect(finalEmail(gateway)[0].text).toContain('G001 | ATTENDING | 3');
   });
 
-  it('a vague party size ("a few friends") is clarified, not counted', async () => {
+  it('a vague party size ("a few friends") is clarified; never answering the clarification is NO_REPLY (VIP escalated)', async () => {
     const { deps, gateway, advance } = setup();
-    await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com')]);
+    await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com', true)]);
     replyAs(gateway, 'G001', 'neha@x.com', 'Yes, coming with a few friends', new Date(deps.now().getTime() + 60_000));
     advance(2); await tick(deps);
     expect(gateway.sent.filter((s) => s.subject.includes('quick question'))).toHaveLength(1);
     advance(46); await tick(deps);
-    expect(finalEmail(gateway)[0].text).toContain('G001 | DECLINED | 0');
+    expect(finalEmail(gateway)[0].text).toContain('G001 | NO_REPLY | 0');
+    expect(gateway.sent.filter((s) => s.subject === '[EV-01] ESCALATION [G001]')).toHaveLength(1);
   });
 
   it('never emails a guest who declined or opted out again', async () => {
@@ -142,7 +143,7 @@ describe('engine', () => {
     expect(text).toContain('G001 | WAITLISTED | 0');
     expect(text).toContain('G004 | WAITLISTED | 0');
     expect(text).toContain('Total headcount: 4');
-    const wl = gateway.sent.filter((s) => s.subject === '[EV-01] You are on the waitlist for Annual Client Dinner');
+    const wl = gateway.sent.filter((s) => s.subject === "[EV-01] You're on the waitlist");
     expect(wl.map((s) => s.to).sort()).toEqual(['a@x.com', 'd@x.com']);
     expect(wl[0].text).toMatch(/WAITLIST/);
   });
@@ -246,5 +247,31 @@ describe('stuck events', () => {
     for (let i = 0; i < 5; i++) { advance(1); await tick(deps); }
     expect((await store.getRun(run.runId))!.status).toBe('CLOSED');
     expect(await store.findRunningByEventId('EV-01')).toBeNull();
+  });
+});
+
+describe('report details from the brief kit', () => {
+  it('counts dietary needs per attending person (plus-ones included when stated) and confirms seated guests', async () => {
+    const { deps, gateway, advance } = setup();
+    deps.parser = async (t: string) => t.includes('both')
+      ? { intent: 'attending', plusOnes: 1, plusOnesVague: false, dietary: ['vegetarian', 'vegetarian'], confidence: 0.9 }
+      : t.includes('jain') ? { intent: 'attending', plusOnes: 0, plusOnesVague: false, dietary: ['jain'], confidence: 0.9 }
+      : { intent: 'declining', plusOnes: 0, plusOnesVague: false, dietary: ['vegan'], confidence: 0.9 };
+    await startRun(deps, EV({ capacity: 3 }), [G('G001', 'Neha', 'neha@x.com'), G('G002', 'Ravi', 'ravi@x.com'), G('G003', 'Asha', 'asha@x.com')]);
+    const t = deps.now();
+    replyAs(gateway, 'G001', 'neha@x.com', 'yes, my wife and I, both vegetarian', new Date(t.getTime() + 60_000));
+    replyAs(gateway, 'G002', 'ravi@x.com', 'yes, I am jain', new Date(t.getTime() + 120_000));
+    replyAs(gateway, 'G003', 'asha@x.com', 'no thanks, I am vegan', new Date(t.getTime() + 180_000));
+    for (let i = 0; i < 50; i++) { advance(1); await tick(deps); }
+    expect(finalEmail(gateway)[0].text).toBe(['G001 | ATTENDING | 2', 'G002 | ATTENDING | 1', 'G003 | DECLINED | 0', '', 'Total headcount: 3', '', 'Dietary requirements:', 'Vegetarian: 2', 'Jain: 1'].join('\n'));
+    expect(gateway.sent.filter((s) => s.subject === "[EV-01] You're confirmed").map((s) => s.to).sort()).toEqual(['neha@x.com', 'ravi@x.com']);
+    expect(gateway.sent.filter((s) => s.to === 'asha@x.com')).toHaveLength(1); // invite only: decliners get nothing more
+  });
+
+  it('writes "None" when nobody attending has a dietary requirement', async () => {
+    const { deps, gateway, advance } = setup();
+    await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com')]);
+    advance(46); await tick(deps);
+    expect(finalEmail(gateway)[0].text).toBe(['G001 | NO_REPLY | 0', '', 'Total headcount: 0', '', 'Dietary requirements:', 'None'].join('\n'));
   });
 });

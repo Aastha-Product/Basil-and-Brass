@@ -42,8 +42,9 @@ export async function startRun(deps: Deps, event: ParsedEvent, guests: ParsedGue
     reminderGapMin: event.reminderGapMin,
     windowMin: event.windowMin,
     status: 'RUNNING',
-    firstEmailAt: null,
-    closesAt: null,
+    // The RSVP window starts when the upload is accepted (invitations go out in the same request).
+    firstEmailAt: now,
+    closesAt: addMin(now, event.windowMin),
     finalSentAt: null,
     lockUntil: null,
     createdAt: now,
@@ -67,7 +68,7 @@ export async function startRun(deps: Deps, event: ParsedEvent, guests: ParsedGue
     seats: 0,
   }));
   await deps.store.createRun(run, rows);
-  await deps.store.audit(runId, 'run_started', { eventId: event.eventId, guests: rows.length }, now);
+  await deps.store.audit(runId, 'run_started', { eventId: event.eventId, guests: rows.length, closesAt: run.closesAt!.toISOString() }, now);
   await processRun(deps, runId);
   return (await deps.store.getRun(runId))!;
 }
@@ -119,7 +120,7 @@ async function mailGuest(deps: Deps, run: RunRow, allowed: Set<string>, g: Guest
 export async function processRun(deps: Deps, runId: string): Promise<void> {
   const { store } = deps;
   const first = await store.getRun(runId);
-  if (!first || first.status === 'CLOSED') return;
+  if (!first || first.status !== 'RUNNING') return;
   const t0 = deps.now();
   if (!(await store.tryLock(runId, t0, new Date(t0.getTime() + LOCK_MS)))) return;
   const started = Date.now();
@@ -149,9 +150,8 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
       await store.audit(runId, 'window_started', { closesAt: addMin(at, run.windowMin).toISOString() }, at);
       run = (await store.getRun(runId))!;
     }
-    if (!run.closesAt) {
-      // No invitation could be delivered to anyone and every retry is used up: stop the event so it
-      // doesn't block a re-upload of the same event ID forever.
+    if (!guests.some((g) => g.invited)) {
+      // No invitation could be delivered to anyone and every retry is used up: stop the event.
       const invites = await Promise.all(guests.map((g) => store.getOutbound(runId, `${g.guestId}:INVITE`)));
       if (guests.length && invites.every((o) => o && o.status === 'failed' && o.attempts >= MAX_ATTEMPTS)) {
         const at = deps.now();
@@ -160,6 +160,7 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
       }
       return;
     }
+    if (!run.closesAt) return;
 
     // 2. Replies
     for (const m of await store.listUnprocessedInbound(runId)) {
@@ -214,7 +215,7 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
 
 async function closeRun(deps: Deps, run: RunRow, guests: GuestRow[], allowed: Set<string>) {
   const { store } = deps;
-  for (const g of guests) if (g.answer === 'CLARIFYING') g.answer = 'UNCLEAR_FINAL'; // clarification went unanswered
+  // A guest asked to clarify who never answered gave no usable reply: NO_REPLY (allocate), escalated if VIP.
   const alloc = allocate(guests, run.capacity);
   for (const g of guests) {
     const s = alloc.statuses.get(g.guestId)!;
@@ -224,13 +225,17 @@ async function closeRun(deps: Deps, run: RunRow, guests: GuestRow[], allowed: Se
   }
 
   // VIPs who never replied: the host hears about each one separately
-  for (const g of guests.filter((x) => x.vip && x.answer === 'NONE')) {
+  for (const g of guests.filter((x) => x.vip && (x.answer === 'NONE' || x.answer === 'CLARIFYING'))) {
     const tpl = T.escalation(run, g);
     await sendOne(deps, run, allowed, { key: `${g.guestId}:ESCALATION`, kind: 'ESCALATION', guestId: g.guestId, to: run.hostEmail, subject: tpl.subject, text: tpl.text });
   }
   const fin = T.finalHeadcount(run, guests, alloc);
   await sendOne(deps, run, allowed, { key: 'FINAL', kind: 'FINAL', guestId: null, to: run.hostEmail, subject: fin.subject, text: fin.text });
-  for (const g of guests.filter((x) => x.finalStatus === 'WAITLISTED')) {
+  // Then tell every seated guest they're confirmed and every waitlisted guest they're on the waitlist.
+  for (const g of guests.filter((x) => x.finalStatus === 'ATTENDING' && x.answer !== 'OPT_OUT')) {
+    await mailGuest(deps, run, allowed, g, `${g.guestId}:SEATED`, 'SEATED', T.seated(run, g));
+  }
+  for (const g of guests.filter((x) => x.finalStatus === 'WAITLISTED' && x.answer !== 'OPT_OUT')) {
     await mailGuest(deps, run, allowed, g, `${g.guestId}:WAITLIST`, 'WAITLIST', T.waitlist(run, g));
   }
   const finalRow = await store.getOutbound(run.runId, 'FINAL');

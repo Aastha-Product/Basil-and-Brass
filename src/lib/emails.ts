@@ -1,5 +1,6 @@
 import type { GuestRow, RunRow } from './types';
 import type { Allocation } from './allocate';
+import { DIET_CATEGORIES } from './replyRules';
 
 export const subject = (eventId: string, rest: string) => `[${eventId}] ${rest}`;
 
@@ -88,9 +89,28 @@ Basil & Brass Events`,
   };
 }
 
+/** At close, to every guest who got a seat. */
+export function seated(run: RunRow, g: GuestRow) {
+  const diet = g.dietary.length ? g.dietary.join(', ') : 'none';
+  return {
+    subject: subject(run.eventId, "You're confirmed"),
+    text: `Hello ${g.name || 'there'},
+
+Good news: your place at ${run.name} is confirmed.
+
+- Seats: ${g.seats} (you${g.plusOnes > 0 ? ` and ${g.plusOnes} guest${g.plusOnes > 1 ? 's' : ''}` : ''})
+- Dietary requirements noted: ${diet}
+
+We look forward to seeing you.
+
+Thank you,
+Basil & Brass Events`,
+  };
+}
+
 export function waitlist(run: RunRow, g: GuestRow) {
   return {
-    subject: subject(run.eventId, `You are on the waitlist for ${run.name}`),
+    subject: subject(run.eventId, "You're on the waitlist"),
     text: `Hello ${g.name},
 
 Thank you for your reply. ${run.name} is full, so you are on the WAITLIST and we are not able to confirm your seat${g.plusOnes > 0 ? 's' : ''}.
@@ -102,6 +122,7 @@ Basil & Brass Events`,
   };
 }
 
+/** The exact host report (also returned by GET /api/events/:runId/report). */
 export function finalHeadcount(run: RunRow, guests: GuestRow[], alloc: Allocation) {
   const lines = guests
     .slice()
@@ -110,9 +131,9 @@ export function finalHeadcount(run: RunRow, guests: GuestRow[], alloc: Allocatio
       const s = alloc.statuses.get(g.guestId)!;
       return `${g.guestId} | ${s.status} | ${s.seats}`;
     });
-  const diet = [...alloc.dietary.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  const dietLines = diet.length ? ['Dietary requirements:', ...diet.map(([k, v]) => `${k}: ${v}`)] : ['Dietary requirements: none'];
-  const text = [...lines, '', `Total headcount: ${alloc.totalHeadcount}`, ...dietLines].join('\n');
+  const order = (k: string) => { const i = (DIET_CATEGORIES as readonly string[]).indexOf(k); return i < 0 ? 99 : i; };
+  const diet = [...alloc.dietary.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || order(a[0]) - order(b[0]));
+  const text = [...lines, '', `Total headcount: ${alloc.totalHeadcount}`, '', 'Dietary requirements:', ...(diet.length ? diet.map(([k, v]) => `${k}: ${v}`) : ['None'])].join('\n');
   return { subject: subject(run.eventId, 'Final headcount'), text };
 }
 
@@ -127,7 +148,7 @@ This VIP is NOT included in the final headcount. Whether to hold a place for the
 
 export function rejection(eventId: string | null, problems: string[]) {
   return {
-    subject: `[${eventId ?? 'NO-EVENT-ID'}] Guest list rejected: nothing was sent to guests`,
+    subject: `[${eventId ?? 'NO-EVENT-ID'}] Guest list problem`,
     text: `We could not start this event because the file has problems. No emails were sent to any guest.
 
 ${problems.map((p, i) => `${i + 1}. ${p}`).join('\n')}
