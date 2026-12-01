@@ -6,7 +6,7 @@ import type { EmailGateway, IncomingEmail } from './email/gateway';
 import { stripQuoted, type ReplyParser } from './gemini';
 import { applyReply, looksLikeOptOut } from './replyRules';
 import type { Store } from './store';
-import type { GuestRow, OutKind, ParsedEvent, ParsedGuest, RunRow } from './types';
+import type { GuestRow, OutKind, ParsedEvent, ParsedGuest, ReplyParse, RunRow } from './types';
 
 export interface Deps {
   store: Store;
@@ -187,7 +187,8 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
       if (!g) { await store.updateInbound(m.id, { processed: true, note: 'no matching guest' }); continue; }
       const text = stripQuoted(m.body);
       const optOut = looksLikeOptOut(text);
-      const parsed = optOut ? null : await deps.parser(text);
+      // Answers from the RSVP page arrive already structured; emails are read by the parser.
+      const parsed = optOut ? null : ((m.parsed as ReplyParse | null) ?? (await deps.parser(text)));
       if (!parsed && !optOut) {
         if (at.getTime() >= run.closesAt.getTime()) await store.updateInbound(m.id, { processed: true, note: 'could not be read before close: not counted' });
         continue; // otherwise retried on the next tick
@@ -195,11 +196,14 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
       const outcome = applyReply(g, parsed, text, m.receivedAt);
       Object.assign(g, outcome.patch);
       if (Object.keys(outcome.patch).length) await store.updateGuest(runId, g.guestId, outcome.patch);
-      // Every reply from a guest who hasn't declined or opted out gets one threaded answer (keyed by the reply).
-      // Declines and opt-outs get nothing: the brief says they are never emailed again.
-      if (outcome.sendClarify) await mailGuest(deps, run, allowed, g, `${g.guestId}:CLARIFY`, 'CLARIFY', T.clarify(run, g), m.providerId);
-      else if (g.answer === 'YES') await mailGuest(deps, run, allowed, g, `${g.guestId}:CONFIRM:${m.id}`, 'CONFIRM', T.confirm(run, g), m.providerId);
-      else if (g.answer === 'UNCLEAR_FINAL') await mailGuest(deps, run, allowed, g, `${g.guestId}:NOTE:${m.id}`, 'NOTE', T.notCounted(run, g), m.providerId);
+      // Every reply gets one threaded answer (keyed by the reply). A clear "no" gets one short
+      // acknowledgement and no further emails; an opt-out ("stop emailing me") gets nothing at all.
+      // Answers from the RSVP page are threaded under the invitation.
+      const thread = m.providerId.startsWith('form-') ? (await store.getOutbound(runId, `${g.guestId}:INVITE`))?.providerId ?? undefined : m.providerId;
+      if (outcome.sendClarify) await mailGuest(deps, run, allowed, g, `${g.guestId}:CLARIFY`, 'CLARIFY', T.clarify(run, g), thread);
+      else if (g.answer === 'YES') await mailGuest(deps, run, allowed, g, `${g.guestId}:CONFIRM:${m.id}`, 'CONFIRM', T.confirm(run, g), thread);
+      else if (g.answer === 'NO' && outcome.reason === 'declined') await mailGuest(deps, run, allowed, g, `${g.guestId}:DECLINE_ACK:${m.id}`, 'DECLINE_ACK', T.declineAck(run, g), thread);
+      else if (g.answer === 'UNCLEAR_FINAL') await mailGuest(deps, run, allowed, g, `${g.guestId}:NOTE:${m.id}`, 'NOTE', T.notCounted(run, g), thread);
       await store.updateInbound(m.id, { processed: true, note: outcome.reason, parsed });
       await store.audit(runId, 'reply', { guestId: g.guestId, outcome: outcome.reason }, at);
     }

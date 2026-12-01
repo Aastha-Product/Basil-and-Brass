@@ -45,7 +45,7 @@ export interface GuestRow {
   bounced?: boolean;
 }
 
-export type OutKind = 'INVITE' | 'REMINDER_1' | 'REMINDER_2' | 'CLARIFY' | 'CONFIRM' | 'NOTE' | 'SEATED' | 'WAITLIST' | 'FINAL' | 'ESCALATION' | 'REJECTION';
+export type OutKind = 'INVITE' | 'REMINDER_1' | 'REMINDER_2' | 'CLARIFY' | 'CONFIRM' | 'NOTE' | 'SEATED' | 'WAITLIST' | 'FINAL' | 'ESCALATION' | 'REJECTION' | 'DECLINE_ACK';
 
 export interface OutboundRow {
   runId: string;
@@ -99,5 +99,5 @@ export interface ReplyParse {
   dietary: string[];
   confidence: number;
   /** Which reader produced this: Gemini, or the rule-based fallback. */
-  reader?: 'gemini' | 'rules';
+  reader?: 'gemini' | 'rules' | 'form';
 }

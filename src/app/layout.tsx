@@ -1,4 +1,4 @@
-import Nav from './Nav';
+import { TopBar } from './Nav';
 export const metadata = { title: 'Basil & Brass · Headcount Desk', description: 'Email RSVP desk: invites, reminders, replies, seating and the final headcount.' };
 
 // "Candlelight" (brief kit, Direction A): basil background, ivory text, brass accent.
@@ -219,6 +219,40 @@ ol.scen{margin:6px 0 12px;padding-left:20px;font-size:14px}ol.scen li{margin:3px
 ul.checks{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px;font-size:14px}ul.checks li{display:flex;gap:8px;align-items:baseline}ul.checks li span{font-weight:700}ul.checks li.ok span{color:var(--green)}ul.checks li.bad span{color:var(--coral)}ul.checks em{color:var(--muted);font-style:normal;font-size:12.5px}
 .hist-dots{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.hist-dots span{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700}.hist-dots .ok{background:var(--accent-soft);color:var(--green)}.hist-dots .bad{background:var(--bad-soft);color:var(--coral)}
 .top nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.top nav a{white-space:nowrap}
+.rsvp-wrap{position:relative;max-width:560px;margin:0 auto;padding:18px 0 40px;color:#1C2333;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+.rsvp-wrap:before{content:'';position:fixed;inset:0;background:#EEF1F7;z-index:-1}
+.rsvp-brand{font:700 13px/1 'Playfair Display',Georgia,serif;letter-spacing:.32em;color:#14254A;margin:6px 6px 14px}
+.rsvp-card{background:#fff;border-radius:22px;padding:30px 28px;border-top:6px solid #B08A3E;box-shadow:0 10px 30px rgba(20,37,74,.08)}
+.rsvp-card .muted{color:#5B6577}
+.rsvp-kicker{font:700 12px/1.5 'Plus Jakarta Sans',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#B08A3E}
+.rsvp-title{font:400 34px/1.18 'Playfair Display',Georgia,serif;color:#14254A;margin:10px 0 6px}
+.rsvp-close{font-size:14px;color:#5B6577;margin-bottom:16px}.rsvp-close b{color:#1C2333}
+.rsvp-dots{display:flex;gap:6px;margin:6px 0 18px}.rsvp-dots i{flex:1;height:5px;border-radius:99px;background:#E3E7EF}.rsvp-dots i.on{background:#14254A}
+.rsvp-hi{font-size:16px;margin:0 0 6px}
+.rsvp-q{font:600 22px/1.3 'Playfair Display',Georgia,serif;color:#14254A;margin:6px 0 12px}
+.rsvp-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 6px}
+.rsvp-opt{padding:18px 12px;border-radius:16px;border:2px solid #E3E7EF;background:#fff;color:#14254A;font:700 16px/1.3 'Plus Jakarta Sans',sans-serif;cursor:pointer;transition:all .15s ease}
+.rsvp-opt:hover{border-color:#14254A}.rsvp-opt.sel{background:#14254A;color:#fff;border-color:#14254A}.rsvp-opt.sel.no{background:#5B6577;border-color:#5B6577}
+.rsvp-count{display:flex;align-items:center;justify-content:center;gap:22px;margin:14px 0}
+.rsvp-count button,.rsvp-mini button{width:48px;height:48px;border-radius:99px;border:2px solid #E3E7EF;background:#fff;font:600 24px/1 sans-serif;color:#14254A;cursor:pointer}
+.rsvp-count div{text-align:center;min-width:110px}.rsvp-count b{display:block;font:500 46px/1 'Playfair Display',Georgia,serif;color:#14254A}.rsvp-count span{font-size:13px;color:#5B6577}
+.rsvp-quick,.rsvp-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px 0 12px}.rsvp-chips{justify-content:flex-start}
+.rsvp-chip{padding:9px 15px;border-radius:99px;border:1.5px solid #CFDDF5;background:#fff;color:#14254A;font:500 14.5px/1.2 'Plus Jakarta Sans',sans-serif;cursor:pointer;transition:all .15s ease}
+.rsvp-chip:hover{border-color:#2F6FD6}.rsvp-chip.sel{background:#EAF1FC;border-color:#2F6FD6;color:#14254A;font-weight:700}
+.rsvp-per{display:grid;gap:8px;margin:6px 0 12px;padding:12px;background:#F6F8FB;border-radius:14px}
+.rsvp-per>div{display:flex;align-items:center;gap:12px}.rsvp-per span{flex:1;font-weight:600}.rsvp-per em{font-style:normal;color:#5B6577;font-size:13px}
+.rsvp-mini{display:flex;align-items:center;gap:10px}.rsvp-mini button{width:34px;height:34px;font-size:18px}.rsvp-mini b{min-width:18px;text-align:center}
+.rsvp-label{display:grid;gap:6px;font-size:13.5px;font-weight:600;color:#5B6577;margin:10px 0}
+.rsvp-label input,.rsvp-label textarea{font:inherit;font-weight:400;font-size:15px;color:#1C2333;border:1.5px solid #E3E7EF;border-radius:12px;padding:10px 12px;outline:none;background:#fff}.rsvp-label input:focus,.rsvp-label textarea:focus{border-color:#2F6FD6}
+.rsvp-nav{display:flex;justify-content:space-between;gap:10px;margin-top:16px}
+.rsvp-next{flex:1;max-width:260px;margin-left:auto;padding:14px 18px;border-radius:99px;border:0;background:#14254A;color:#fff;font:700 15.5px/1 'Plus Jakarta Sans',sans-serif;cursor:pointer}.rsvp-next:disabled{opacity:.6}
+.rsvp-back{padding:14px 16px;border-radius:99px;border:1.5px solid #E3E7EF;background:#fff;color:#14254A;font:600 14.5px/1 'Plus Jakarta Sans',sans-serif;cursor:pointer}
+.rsvp-sum{width:100%;border-collapse:collapse;margin:6px 0 8px}.rsvp-sum td{padding:12px 0;border-top:1px solid #E3E7EF;font-size:15.5px}.rsvp-sum td:first-child{width:34%;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:#5B6577;font-weight:600}.rsvp-sum td:last-child{font-weight:600}
+.rsvp-note{background:#F7F0E1;border-left:4px solid #B08A3E;border-radius:12px;padding:12px 14px;font-size:14.5px;margin:6px 0 12px}.rsvp-note.bad{background:#FBECE8;border-color:#B4442E}
+.rsvp-tick{width:64px;height:64px;margin:6px auto 8px;border-radius:99px;display:grid;place-items:center;background:#E7F5EE;color:#1F7A4D;font-size:30px;font-weight:700}
+.rsvp-foot{margin-top:22px;padding-top:16px;border-top:1px solid #E3E7EF;font:italic 17px/1.5 'Playfair Display',Georgia,serif;color:#14254A}.rsvp-foot b{font-style:normal}
+.rsvp-small{text-align:center;font-size:13px;color:#5B6577;margin-top:14px}
+@media (max-width:520px){.rsvp-card{padding:24px 18px}.rsvp-title{font-size:28px}}
 @media (max-width:860px){.split{grid-template-columns:1fr}.sticky{position:static}.search{min-width:0;width:100%}.top nav{order:3;width:100%;justify-content:space-between;overflow-x:auto}}
 `;
 
@@ -234,11 +268,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <style dangerouslySetInnerHTML={{ __html: css }} />
       </head>
       <body>
-        <header className="top">
-          <a className="brand" href="/">BASIL &amp; BRASS</a>
-          <Nav />
-          <a className="cta" href="/new">+ New event</a>
-        </header>
+        <TopBar />
         <div className="wrap">{children}</div>
       </body>
     </html>

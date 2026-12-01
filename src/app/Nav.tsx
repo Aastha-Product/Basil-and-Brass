@@ -11,6 +11,19 @@ const LINKS = [
   { href: '/reports', label: 'Reports' },
 ];
 
+/** The host's top bar. Hidden on the guest RSVP page: guests never see the dashboard. */
+export function TopBar() {
+  const path = usePathname() ?? '/';
+  if (path.startsWith('/rsvp')) return null;
+  return (
+    <header className="top">
+      <a className="brand" href="/">BASIL &amp; BRASS</a>
+      <Nav />
+      <a className="cta" href="/new">+ New event</a>
+    </header>
+  );
+}
+
 /** Top navigation with the current page highlighted. */
 export default function Nav() {
   const path = usePathname() ?? '/';

@@ -1,6 +1,7 @@
 import type { GuestRow, RunRow } from './types';
 import type { Allocation } from './allocate';
 import { DIET_CATEGORIES } from './replyRules';
+import { rsvpUrl } from './rsvpToken';
 
 export const subject = (eventId: string, rest: string) => `[${eventId}] ${rest}`;
 
@@ -33,7 +34,8 @@ You are invited to ${run.name}. Please reply to this email and tell us:
 2. Are you bringing anyone? If so, how many people?
 3. Do you have any dietary requirements?
 
-Reply in your own words, as soon as you can. If you would rather not hear from us again, just say so and we will stop.
+Answer in two quick steps: ${rsvpUrl(run.runId, g.guestId)}
+Or reply in your own words, as soon as you can. If you would rather not hear from us again, just say so and we will stop.
 
 Thank you,
 Basil & Brass Events`,
@@ -50,6 +52,8 @@ A quick reminder about ${run.name}. We have not heard from you yet. Please reply
 1. Are you coming?
 2. Are you bringing anyone? If so, how many people?
 3. Do you have any dietary requirements?
+
+Answer in two quick steps: ${rsvpUrl(run.runId, g.guestId)}
 
 If you would rather not hear from us again, just say so and we will stop.
 
@@ -88,6 +92,21 @@ What we have recorded:
 - Dietary requirements: ${diet}
 
 If anything is wrong, just reply to this email with the correction.
+
+Thank you,
+Basil & Brass Events`,
+  };
+}
+
+/** One short answer to a clear "no". After this the guest is never emailed again. */
+export function declineAck(run: RunRow, g: GuestRow) {
+  return {
+    subject: invite(run, g).subject,
+    text: `Hello ${g.name || 'there'},
+
+Thank you for letting us know. We are sorry you cannot make it to ${run.name}, and we have noted that you will not be attending.
+
+We will not send you any more reminders about this event. If your plans change before RSVPs close${run.closesAt ? ` (${istTime(run.closesAt)} IST)` : ''}, just reply to this email.
 
 Thank you,
 Basil & Brass Events`,

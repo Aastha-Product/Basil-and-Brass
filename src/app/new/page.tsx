@@ -120,7 +120,8 @@ export default function NewEvent() {
           <p className="muted" style={{ fontSize: 14, margin: '12px 0 0' }}>
             RSVPs close {ev.windowMin} min after you press send. Reminders at +{ev.reminderGapMin} and +{ev.reminderGapMin * 2} min{ev.reminderGapMin * 2 >= ev.windowMin ? ' (only those before the close are sent)' : ''}. The final headcount goes to <b style={{ color: 'var(--ink)' }}>{ev.hostEmail}</b>{preview.hostTestAddress ? ' (a test address: recorded, not emailed)' : ''}.
           </p>
-          {preview.replaces && <div className="msg bad" style={{ marginTop: 12 }}>This replaces the live upload of {ev.eventId} (“{preview.replaces.name}”). That run stops emailing when you send.</div>}
+          {ev.reminderGapMin < 10 && <div className="msg bad" style={{ marginTop: 12 }}><b>Check the timing:</b> this file sets reminders every <b>{ev.reminderGapMin} minute{ev.reminderGapMin === 1 ? '' : 's'}</b> and RSVPs close after <b>{ev.windowMin} minutes</b> (Event sheet: reminder_gap_minutes, rsvp_window_minutes). If you meant 15 and 45, change the file and upload it again.</div>}
+          {preview.replaces &&<div className="msg bad" style={{ marginTop: 12 }}>This replaces the live upload of {ev.eventId} (“{preview.replaces.name}”). That run stops emailing when you send.</div>}
           {testN > 0 && <div className="msg" style={{ marginTop: 12 }}><span className="pill warn">Note</span> {testN} address{testN > 1 ? 'es are' : ' is'} on a test domain (example.com etc.): recorded but never emailed.</div>}
           {preview.warnings?.map((w: string, i: number) => <p key={i} style={{ margin: '8px 0 0' }}><span className="pill warn">Warning</span> {w}</p>)}
           <div className="scroll" style={{ marginTop: 14, maxHeight: 340 }}>

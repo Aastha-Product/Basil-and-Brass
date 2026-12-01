@@ -46,7 +46,9 @@ describe('engine', () => {
     expect(confirm.text).toContain('Thanks Neha! Noted: 2 seats');
     expect(confirm.text).toContain('you and 1 guest (2 seats)');
     expect(confirm.text).toContain('Vegetarian');
-    expect(to(gateway, 'ravi@x.com')).toHaveLength(1); // invite only
+    // invite + one "decline noted" reply, then nothing more
+    expect(to(gateway, 'ravi@x.com')).toHaveLength(2);
+    expect(to(gateway, 'ravi@x.com')[1].text).toContain('we have noted that you will not be attending');
   });
 
   it('caps reminders at two even when many gaps fit inside the window', async () => {
@@ -126,8 +128,9 @@ describe('engine', () => {
     replyAs(gateway, 'G001', 'neha@x.com', "Sorry, can't make it", new Date(deps.now().getTime() + 60_000));
     replyAs(gateway, 'G002', 'ravi@x.com', 'Please stop emailing me', new Date(deps.now().getTime() + 60_000));
     for (let i = 0; i < 60; i++) { advance(1); await tick(deps); }
-    expect(to(gateway, 'neha@x.com')).toHaveLength(1);
-    expect(to(gateway, 'ravi@x.com')).toHaveLength(1);
+    expect(to(gateway, 'neha@x.com')).toHaveLength(2); // invite + one decline acknowledgement, no reminders
+    expect(to(gateway, 'neha@x.com')[1].text).toContain('We will not send you any more reminders');
+    expect(to(gateway, 'ravi@x.com')).toHaveLength(1); // opted out: nothing at all after the invite
     expect(finalEmail(gateway)[0].text).toContain('G002 | DECLINED | 0');
   });
 
@@ -268,7 +271,7 @@ describe('report details from the brief kit', () => {
     for (let i = 0; i < 50; i++) { advance(1); await tick(deps); }
     expect(finalEmail(gateway)[0].text).toBe(['G001 | ATTENDING | 2', 'G002 | ATTENDING | 1', 'G003 | DECLINED | 0', '', 'Total headcount: 3', '', 'Dietary requirements:', 'Vegetarian: 2', 'Jain: 1'].join('\n'));
     expect(gateway.sent.filter((s) => s.subject === "[EV-01] You're confirmed").map((s) => s.to).sort()).toEqual(['neha@x.com', 'ravi@x.com']);
-    expect(gateway.sent.filter((s) => s.to === 'asha@x.com')).toHaveLength(1); // invite only: decliners get nothing more
+    expect(gateway.sent.filter((s) => s.to === 'asha@x.com')).toHaveLength(2); // invite + one decline acknowledgement, nothing more
   });
 
   it('writes "None" when nobody attending has a dietary requirement', async () => {

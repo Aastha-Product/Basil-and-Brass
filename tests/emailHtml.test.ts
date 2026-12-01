@@ -25,8 +25,9 @@ describe('designed HTML emails', () => {
     }
     expect(gateway.sent.some((m) => m.subject === '[EV-01] Final headcount' && m.text.startsWith('G001 | ATTENDING | 2'))).toBe(true);
     expect(gateway.sent.find((m) => m.subject === '[EV-01] Final headcount' && (m as { html?: string }).html?.includes('Total headcount'))).toBeTruthy();
-    // Reply buttons open the guest's mail app addressed to their tagged reply address.
-    expect((gateway.sent[0] as { html?: string }).html).toContain('mailto:rsvp+EV-01.G001@basilbrass.test');
+    // Answer buttons open the guest's own RSVP page (Yes goes straight to the next question).
+    expect((gateway.sent[0] as { html?: string }).html).toMatch(/\/rsvp\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\?a=yes/);
+    expect(gateway.sent[0].text).toContain('/rsvp/');
 
     if (process.env.EMAIL_PREVIEW_DIR) {
       mkdirSync(process.env.EMAIL_PREVIEW_DIR, { recursive: true });

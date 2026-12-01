@@ -14,10 +14,10 @@ export function guestState(g: GuestRow, run: RunRow): string {
   return run.status === 'CLOSED' ? 'NO_REPLY' : 'AWAITING';
 }
 
-const REPLY_ORDER = ['SEATED', 'WAITLIST', 'NOTE', 'CONFIRM', 'CLARIFY', 'REMINDER_2', 'REMINDER_1', 'INVITE'];
+const REPLY_ORDER = ['SEATED', 'WAITLIST', 'DECLINE_ACK', 'NOTE', 'CONFIRM', 'CLARIFY', 'REMINDER_2', 'REMINDER_1', 'INVITE'];
 const label: Record<string, string> = {
   INVITE: 'Invitation', REMINDER_1: 'Reminder 1', REMINDER_2: 'Reminder 2', CLARIFY: 'Clarifying question',
-  CONFIRM: 'Acknowledged', SEATED: "You're confirmed", NOTE: 'Not-counted note', WAITLIST: 'Waitlist notice', FINAL: 'Final headcount', ESCALATION: 'VIP escalation',
+  CONFIRM: 'Acknowledged', DECLINE_ACK: 'Decline noted', SEATED: "You're confirmed", NOTE: 'Not-counted note', WAITLIST: 'Waitlist notice', FINAL: 'Final headcount', ESCALATION: 'VIP escalation',
 };
 const statusText = (o: OutboundRow) =>
   o.status === 'sent' ? 'sent' : o.status === 'skipped_test_address' ? 'not sent: test address' : o.status === 'failed' ? `failed (attempt ${o.attempts} of 3)` : o.status;
@@ -114,7 +114,7 @@ export async function dashboard(store: Store) {
     }
     for (const m of inbound.filter((i: InboundRow) => i.guestId && !String(i.note ?? '').startsWith('bounce'))) {
       const g = byId.get(m.guestId!);
-      const reply = outbound.find((o) => o.key === `${m.guestId}:CONFIRM:${m.id}` || o.key === `${m.guestId}:NOTE:${m.id}`)
+      const reply = outbound.find((o) => o.key === `${m.guestId}:CONFIRM:${m.id}` || o.key === `${m.guestId}:NOTE:${m.id}` || o.key === `${m.guestId}:DECLINE_ACK:${m.id}`)
         ?? (m.note?.startsWith('unclear: asked') ? outbound.find((o) => o.key === `${m.guestId}:CLARIFY`) : undefined);
       // The opening of the desk's answer (skip the greeting and the bullet list).
       const gist = reply ? reply.body.split('\n').map((l) => l.trim()).filter((l) => l && !/^(hello|hi|dear)\b/i.test(l) && !l.startsWith('-')).slice(0, 2).join(' ').slice(0, 260) : null;
@@ -176,7 +176,7 @@ export async function overview(store: Store) {
     });
     const inbox = inbound.filter((m) => m.guestId).map((m) => {
       const g = guests.find((x) => x.guestId === m.guestId);
-      const reply = outbound.find((o) => o.key === `${m.guestId}:CONFIRM:${m.id}` || o.key === `${m.guestId}:NOTE:${m.id}`)
+      const reply = outbound.find((o) => o.key === `${m.guestId}:CONFIRM:${m.id}` || o.key === `${m.guestId}:NOTE:${m.id}` || o.key === `${m.guestId}:DECLINE_ACK:${m.id}`)
         ?? (m.note?.startsWith('unclear: asked') ? outbound.find((o) => o.key === `${m.guestId}:CLARIFY`) : undefined);
       const p = (m.parsed ?? null) as { intent?: string; plusOnes?: number; plusOnesVague?: boolean; dietary?: string[]; confidence?: number; reader?: string } | null;
       return {

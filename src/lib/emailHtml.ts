@@ -1,5 +1,6 @@
 import type { GuestRow, OutKind, RunRow } from './types';
 import { istTime } from './emails';
+import { rsvpUrl } from './rsvpToken';
 
 /**
  * Designed HTML versions of the desk's emails. Every email is still sent with its plain-text part
@@ -25,22 +26,25 @@ function details(rows: [string, string][]) {
     .join('')}<tr><td colspan="2" style="border-top:1px solid ${C.line};font-size:0;line-height:0">&nbsp;</td></tr></table>`;
 }
 
-/** Two reply buttons that open the guest's own mail app with an answer already typed. */
-function answerButtons(replyTo: string | undefined, subject: string) {
-  if (!replyTo) return '';
-  const link = (body: string) => `mailto:${replyTo}?subject=${encodeURIComponent(`Re: ${subject}`)}&body=${encodeURIComponent(body)}`;
+/** Two answer buttons. They open the guest's own RSVP page, which then asks the next questions. */
+function answerButtons(run: RunRow, g: GuestRow | undefined) {
+  if (!g || run.runId === 'preview-no-links') return '';
   const btn = (href: string, label: string, solid: boolean) =>
     `<td style="padding:0 6px 0 0" width="50%"><a href="${esc(href)}" style="display:block;text-align:center;padding:15px 10px;border-radius:999px;font:700 15px/1.2 ${SANS};text-decoration:none;${solid ? `background:${C.navy};color:#fff;border:2px solid ${C.navy}` : `background:#fff;color:${C.navy};border:2px solid ${C.line}`}">${label}</a></td>`;
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 22px"><tr>${btn(link("Yes, I'll be there.\nGuests coming with me: 0\nDietary requirements: none"), 'Yes, I&#8217;ll be there', true)}${btn(link("Sorry, I can't make it."), 'Sorry, I can&#8217;t make it', false)}</tr></table>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 10px"><tr>${btn(rsvpUrl(run.runId, g.guestId, 'yes'), 'Yes, I&#8217;ll be there', true)}${btn(rsvpUrl(run.runId, g.guestId, 'no'), 'Sorry, I can&#8217;t make it', false)}</tr></table>
+  <p style="margin:0 0 22px;font:13.5px/1.5 ${SANS};color:${C.muted};text-align:center">Tap an answer and we will ask the rest in two quick steps. Or simply reply to this email in your own words.</p>`;
 }
 
-function alsoTellUs(plusLine = 'We already have you down, so count only the extra guests.') {
-  const chips = DIETS.map((d) => `<span style="display:inline-block;margin:0 6px 8px 0;padding:6px 12px;border:1px solid #CFDDF5;border-radius:999px;background:#fff;font:14px/1.2 ${SANS};color:${C.navy}">${d}</span>`).join('');
+function alsoTellUs(run: RunRow, g: GuestRow | undefined, plusLine = 'We already have you down, so count only the extra guests.') {
+  const href = g ? esc(rsvpUrl(run.runId, g.guestId, 'yes')) : '';
+  const chip = (d: string) => `display:inline-block;margin:0 6px 8px 0;padding:6px 12px;border:1px solid #CFDDF5;border-radius:999px;background:#fff;font:14px/1.2 ${SANS};color:${C.navy};text-decoration:none`;
+  const chips = DIETS.map((d) => (href ? `<a href="${href}" style="${chip(d)}">${d}</a>` : `<span style="${chip(d)}">${d}</span>`)).join('');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px"><tr><td style="background:${C.blueSoft};border-radius:16px;padding:20px 22px">
-    <div style="font:700 11.5px/1.4 ${SANS};letter-spacing:.14em;text-transform:uppercase;color:${C.blue};margin-bottom:10px">In your reply, also tell us</div>
+    <div style="font:700 11.5px/1.4 ${SANS};letter-spacing:.14em;text-transform:uppercase;color:${C.blue};margin-bottom:10px">Coming? Also tell us</div>
     ${p(`<b>Is anyone coming with you?</b> If so, how many? ${plusLine}`, 'margin-bottom:12px')}
     ${p('<b>Any dietary requirements</b> for anyone in your party?', 'margin-bottom:10px')}
     <div>${chips}<span style="display:inline-block;margin:0 6px 8px 0;padding:6px 12px;border:1px dashed #CFDDF5;border-radius:999px;font:14px/1.2 ${SANS};color:${C.muted}">Anything else</span></div>
+    ${href ? `<a href="${href}" style="display:inline-block;margin-top:6px;font:700 14px/1.4 ${SANS};color:${C.blue};text-decoration:none">Choose these on your RSVP page &rarr;</a>` : ''}
   </td></tr></table>`;
 }
 
@@ -100,7 +104,7 @@ export function renderEmailHtml(i: HtmlInput): string | undefined {
       return shell({
         label: 'Basil & Brass Events · Invitation', title: run.name, preheader: `You're invited to ${run.name}. Will you join us?`,
         body: details([closeRow(run), refRow(run)]) + p(`Dear ${name},`) + p(`It would be lovely to have you at <b>${esc(run.name)}</b>. Please let us know whether you can join us before replies close.`)
-          + p('<b>Will you be joining us?</b>', 'font-size:17px;margin-bottom:12px') + answerButtons(i.replyTo, i.subject) + alsoTellUs(),
+          + p('<b>Will you be joining us?</b>', 'font-size:17px;margin-bottom:12px') + answerButtons(run, g) + alsoTellUs(run, g),
         footer: singleLine,
       });
     case 'REMINDER_1':
@@ -110,7 +114,7 @@ export function renderEmailHtml(i: HtmlInput): string | undefined {
         label: `Basil & Brass Events · Reminder ${last ? 2 : 1} of 2`, title: run.name, preheader: last ? 'Last reminder: will you be joining us?' : 'A gentle reminder: will you be joining us?',
         body: details([closeRow(run), refRow(run)]) + p(`Dear ${name},`)
           + p(last ? 'We have written to you twice already and have not heard back, so this is the last time we will ask.' : 'A gentle reminder: we have not heard from you yet, and we would love to know whether to save you a seat.')
-          + p('<b>Will you be joining us?</b>', 'font-size:17px;margin-bottom:12px') + answerButtons(i.replyTo, i.subject) + alsoTellUs(),
+          + p('<b>Will you be joining us?</b>', 'font-size:17px;margin-bottom:12px') + answerButtons(run, g) + alsoTellUs(run, g),
         footer: singleLine,
       });
     }
@@ -120,7 +124,7 @@ export function renderEmailHtml(i: HtmlInput): string | undefined {
         body: details([closeRow(run), refRow(run)]) + p(`Dear ${name},`)
           + p(`Thank you for getting back to us. We could not tell for certain whether you are coming, or how many people will join you.`)
           + p('<b>Could you reply with a clear yes or no</b>, and the number of people you are bringing (0 if just you)?', 'margin-bottom:12px')
-          + answerButtons(i.replyTo, i.subject) + callout('We ask this only once. If it is still unclear, you will not be counted in the headcount.', 'blue'),
+          + answerButtons(run, g) + callout('We ask this only once. If it is still unclear, you will not be counted in the headcount.', 'blue'),
         footer: singleLine,
       });
     case 'CONFIRM': {
@@ -133,12 +137,21 @@ export function renderEmailHtml(i: HtmlInput): string | undefined {
           + p('If anything is wrong, just reply to this email with the correction.'),
       });
     }
+    case 'DECLINE_ACK':
+      return shell({
+        label: 'Basil & Brass Events · Reply received', title: run.name, preheader: 'Thank you for letting us know.',
+        body: p(`Dear ${name},`) + callout('Thank you for letting us know. <b>We have noted that you will not be attending.</b>', 'brass')
+          + p('We are sorry to miss you, and we will not send you any more reminders about this event.')
+          + p(`If your plans change before replies close${run.closesAt ? ` (<b>${esc(istTime(run.closesAt))}</b> IST)` : ''}, you can still say yes:`, 'margin-bottom:12px')
+          + (g ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px"><tr><td><a href="${esc(rsvpUrl(run.runId, g.guestId, 'yes'))}" style="display:inline-block;padding:13px 22px;border-radius:999px;background:#fff;color:${C.navy};border:2px solid ${C.line};font:700 15px/1.2 ${SANS};text-decoration:none">I can come after all</a></td></tr></table>` : '')
+          + details([refRow(run)]),
+      });
     case 'NOTE':
       return shell({
         label: 'Basil & Brass Events · Not counted yet', title: run.name, preheader: 'We still could not tell whether you are coming.',
         body: p(`Dear ${name},`) + callout('We still could not tell whether you are coming, so for now <b>you are not counted</b> in the headcount.', 'brass')
           + p('If you would like to attend, reply with a clear “yes” and how many people are coming before replies close.', 'margin-bottom:12px')
-          + answerButtons(i.replyTo, i.subject) + details([closeRow(run), refRow(run)]),
+          + answerButtons(run, g) + details([closeRow(run), refRow(run)]),
       });
     case 'SEATED': {
       if (!g) return undefined;
