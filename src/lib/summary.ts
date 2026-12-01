@@ -83,7 +83,7 @@ export async function dashboard(store: Store) {
   const runs = await store.listRecentRuns(50); // every past run stays listed (nothing is deleted)
   const events: Array<ReturnType<typeof runView> & { counts: ReturnType<typeof counts>; outcome: { attending: number; waitlisted: number; declined: number; noReply: number }; diet: [string, number][] }> = [];
   const attention: { kind: string; eventId: string; runId: string; text: string }[] = [];
-  const feed: { eventId: string; runId: string; guestId: string; name: string; at: Date; words: string; note: string | null; ourReply: string | null; ourReplyStatus: string | null }[] = [];
+  const feed: { eventId: string; runId: string; guestId: string; name: string; at: Date; words: string; note: string | null; ourReply: string | null; ourReplyStatus: string | null; ourReplyFull: string | null; ourReplyKind: string | null; via: 'email' | 'rsvp page' }[] = [];
   // "Needs your call" covers live events and the most recent finished one, not every old run.
   const latestDone = runs.find((r) => r.status !== 'RUNNING')?.runId;
 
@@ -121,6 +121,7 @@ export async function dashboard(store: Store) {
       feed.push({
         eventId: run.eventId, runId: run.runId, guestId: m.guestId!, name: g?.name ?? m.guestId!, at: m.receivedAt, words: stripQuoted(m.body).slice(0, 300), note: m.note,
         ourReply: gist, ourReplyStatus: reply ? statusText(reply) : null,
+        ourReplyFull: reply ? reply.body : null, ourReplyKind: reply ? label[reply.kind] ?? reply.kind : null, via: m.providerId.startsWith('form-') ? 'rsvp page' : 'email',
       });
     }
   }
@@ -138,7 +139,7 @@ export async function dashboard(store: Store) {
       total: live.reduce((n, e) => n + e.counts.total, 0),
       headcountsDelivered: events.filter((e) => e.finalSentAt).length,
     },
-    events, attention, feed: feed.slice(0, 15),
+    events, attention, feed: feed.slice(0, 30),
     commit: process.env.VERCEL_GIT_COMMIT_SHA ?? 'local',
   };
 }

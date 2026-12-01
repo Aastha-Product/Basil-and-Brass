@@ -35,6 +35,28 @@ function outcomeChip(note: string | null) {
   return <span className="pill grey">{note.split(':')[0]}</span>;
 }
 
+/** One conversation: the guest's words, the desk's answer, and a dropdown with the full reply. */
+function FeedItem({ f }: { f: any }) {
+  return (
+    <div className="convo">
+      <div className="avatar">{initials(f.name)}</div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="muted" style={{ fontSize: 12.5, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b style={{ color: 'var(--ink)' }}>{f.name}</b><span className="mono" style={{ color: 'var(--brass)' }}>{f.guestId}</span>· {f.eventId} · {timeIST(f.at)} {outcomeChip(f.note)}{f.via === 'rsvp page' && <span className="pill blue">via RSVP page</span>}</div>
+        <div className="bubble guest quote" style={{ margin: '6px 0' }}>“{f.words || '(empty reply)'}”</div>
+        {f.ourReply ? (
+          <details className="bubble desk reply-drop" style={{ fontSize: 14 }}>
+            <summary>
+              <div className="desk-tag"><span className="avatar sm">B</span>The desk replied{f.ourReplyKind ? ` · ${f.ourReplyKind}` : ''}{f.ourReplyStatus && f.ourReplyStatus !== 'sent' ? ` · ${f.ourReplyStatus}` : ''}<i>▾</i></div>
+              <span className="gist">{f.ourReply}</span>
+            </summary>
+            <div className="full">{f.ourReplyFull}</div>
+          </details>
+        ) : <div className="muted" style={{ fontSize: 13 }}>{String(f.note ?? '').startsWith('opt-out') ? 'Opted out: the desk sends nothing more.' : f.note ? 'No reply needed for this message.' : 'Reading this reply…'}</div>}
+      </div>
+    </div>
+  );
+}
+
 function Skeleton() {
   return (
     <main className="fade">
@@ -215,16 +237,13 @@ export default function Dashboard() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2 style={{ margin: 0 }}>Every reply gets an answer</h2><span className="pill"><span className="pulse" style={{ marginRight: 6 }} />live</span></div>
             <div style={{ marginTop: 10 }}>
               {d.feed.length === 0 && <div className="row muted">No replies yet. Guest replies and the desk's answers appear here as they happen.</div>}
-              {d.feed.map((f: any, i: number) => (
-                <div className="convo" key={i}>
-                  <div className="avatar">{initials(f.name)}</div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="muted" style={{ fontSize: 12.5, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b style={{ color: 'var(--ink)' }}>{f.name}</b><span className="mono" style={{ color: 'var(--brass)' }}>{f.guestId}</span>· {f.eventId} · {timeIST(f.at)} {outcomeChip(f.note)}</div>
-                    <div className="bubble guest quote" style={{ margin: '6px 0' }}>“{f.words || '(empty reply)'}”</div>
-                    {f.ourReply && <div className="bubble desk" style={{ fontSize: 14 }}><div className="desk-tag"><span className="avatar sm">B</span>The desk replied</div>{f.ourReply}</div>}
-                  </div>
-                </div>
-              ))}
+              {d.feed.slice(0, 3).map((f: any) => <FeedItem key={`${f.runId}${f.guestId}${f.at}`} f={f} />)}
+              {d.feed.length > 3 && (
+                <details className="more-feed">
+                  <summary><span>Show {d.feed.length - 3} earlier repl{d.feed.length - 3 === 1 ? 'y' : 'ies'}</span><i>▾</i></summary>
+                  {d.feed.slice(3).map((f: any) => <FeedItem key={`${f.runId}${f.guestId}${f.at}`} f={f} />)}
+                </details>
+              )}
             </div>
           </div>
         </div>

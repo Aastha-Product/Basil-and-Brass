@@ -219,6 +219,16 @@ ol.scen{margin:6px 0 12px;padding-left:20px;font-size:14px}ol.scen li{margin:3px
 ul.checks{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px;font-size:14px}ul.checks li{display:flex;gap:8px;align-items:baseline}ul.checks li span{font-weight:700}ul.checks li.ok span{color:var(--green)}ul.checks li.bad span{color:var(--coral)}ul.checks em{color:var(--muted);font-style:normal;font-size:12.5px}
 .hist-dots{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.hist-dots span{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700}.hist-dots .ok{background:var(--accent-soft);color:var(--green)}.hist-dots .bad{background:var(--bad-soft);color:var(--coral)}
 .top nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.top nav a{white-space:nowrap}
+details.more-feed>summary,details.reply-drop>summary{list-style:none;cursor:pointer}
+details.more-feed>summary::-webkit-details-marker,details.reply-drop>summary::-webkit-details-marker{display:none}
+details.more-feed>summary{display:flex;justify-content:center;align-items:center;gap:8px;margin:10px 0 4px;padding:10px;border:1px dashed var(--line);border-radius:12px;color:var(--brass);font-weight:600;font-size:14px;transition:background .15s ease}
+details.more-feed>summary:hover{background:var(--card-2)}
+details.more-feed>summary i,details.reply-drop .desk-tag i{font-style:normal;transition:transform .2s ease;display:inline-block;margin-left:auto}
+details.more-feed[open]>summary i,details.reply-drop[open] .desk-tag i{transform:rotate(180deg)}
+details.more-feed[open]>summary span::after{content:' (hide)';color:var(--muted);font-weight:400}
+details.reply-drop .desk-tag{display:flex;align-items:center;gap:6px}
+details.reply-drop[open] .gist{display:none}
+details.reply-drop .full{white-space:pre-wrap;margin-top:6px;font-size:13.5px;line-height:1.55}
 .rsvp-wrap{position:relative;z-index:0;max-width:560px;margin:0 auto;padding:18px 0 40px;color:#1C2333;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
 .rsvp-wrap:before{content:'';position:fixed;inset:0;background:#EEF1F7;z-index:-1}
 .rsvp-brand{font:700 13px/1 'Playfair Display',Georgia,serif;letter-spacing:.32em;color:#14254A;margin:6px 6px 14px}
