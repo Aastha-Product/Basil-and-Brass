@@ -2,6 +2,8 @@ export interface OutgoingEmail {
   to: string;
   subject: string;
   text: string;
+  /** Designed HTML version; the plain text is always sent alongside it. */
+  html?: string;
   replyTo?: string;
   /** Provider ID of an earlier message in the same conversation; the send is threaded under it (In-Reply-To/References). */
   threadWith?: string;

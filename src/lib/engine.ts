@@ -1,4 +1,5 @@
 import { allocate } from './allocate';
+import { renderEmailHtml } from './emailHtml';
 import { CONFIG } from './config';
 import * as T from './emails';
 import type { EmailGateway, IncomingEmail } from './email/gateway';
@@ -85,7 +86,7 @@ async function sendOne(
   deps: Deps,
   run: RunRow,
   allowed: Set<string>,
-  o: { key: string; kind: OutKind; guestId: string | null; to: string; subject: string; text: string; replyTo?: string; threadWith?: string },
+  o: { key: string; kind: OutKind; guestId: string | null; to: string; subject: string; text: string; replyTo?: string; threadWith?: string; guest?: GuestRow },
 ): Promise<'sent' | 'skipped' | 'failed'> {
   if (!allowed.has(o.to.toLowerCase())) throw new Error(`blocked: ${o.to} is not a guest or the host of this event`);
   if (!o.subject.startsWith(`[${run.eventId}]`)) throw new Error('every subject must start with the event ID');
@@ -102,7 +103,9 @@ async function sendOne(
   }
   await deps.store.saveOutbound({ ...base, status: 'queued' });
   try {
-    const r = await deps.gateway.send({ to: o.to, subject: o.subject, text: o.text, replyTo: o.replyTo, threadWith: o.threadWith });
+    let html: string | undefined;
+    try { html = renderEmailHtml({ kind: o.kind, run, guest: o.guest, subject: o.subject, text: o.text, replyTo: o.replyTo }); } catch { html = undefined; /* plain text still goes out */ }
+    const r = await deps.gateway.send({ to: o.to, subject: o.subject, text: o.text, html, replyTo: o.replyTo, threadWith: o.threadWith });
     await deps.store.saveOutbound({ ...base, status: 'sent', providerId: r.providerId });
     return 'sent';
   } catch (e) {
@@ -115,7 +118,7 @@ async function mailGuest(deps: Deps, run: RunRow, allowed: Set<string>, g: Guest
   if (g.bounced && kind !== 'INVITE') return 'skipped' as const; // the address bounced: stop emailing it
   const res = await sendOne(deps, run, allowed, {
     key, kind, guestId: g.guestId, to: g.email, subject: tpl.subject, text: tpl.text,
-    replyTo: T.tagAddress(deps.gateway.address(), run.eventId, g.guestId), threadWith,
+    replyTo: T.tagAddress(deps.gateway.address(), run.eventId, g.guestId), threadWith, guest: g,
   });
   if (res === 'sent') {
     const at = deps.now();
@@ -240,7 +243,7 @@ async function closeRun(deps: Deps, run: RunRow, guests: GuestRow[], allowed: Se
   // VIPs who never replied: the host hears about each one separately
   for (const g of guests.filter((x) => x.vip && (x.answer === 'NONE' || x.answer === 'CLARIFYING'))) {
     const tpl = T.escalation(run, g);
-    await sendOne(deps, run, allowed, { key: `${g.guestId}:ESCALATION`, kind: 'ESCALATION', guestId: g.guestId, to: run.hostEmail, subject: tpl.subject, text: tpl.text });
+    await sendOne(deps, run, allowed, { key: `${g.guestId}:ESCALATION`, kind: 'ESCALATION', guestId: g.guestId, to: run.hostEmail, subject: tpl.subject, text: tpl.text, guest: g });
   }
   const fin = T.finalHeadcount(run, guests, alloc);
   await sendOne(deps, run, allowed, { key: 'FINAL', kind: 'FINAL', guestId: null, to: run.hostEmail, subject: fin.subject, text: fin.text });

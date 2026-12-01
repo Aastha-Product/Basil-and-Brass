@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { apiStatus, CORS } from '@/lib/api';
 import { CONFIG } from '@/lib/config';
 import { rejection } from '@/lib/emails';
+import { renderEmailHtml } from '@/lib/emailHtml';
 import { isTestAddress, startRun } from '@/lib/engine';
 import { deps } from '@/lib/services';
 import { counts } from '@/lib/summary';
@@ -78,7 +79,7 @@ export async function POST(req: Request) {
       let hostNotified = false;
       if (v.hostEmail && isEmail(v.hostEmail) && !isTestAddress(v.hostEmail)) {
         const tpl = rejection(v.eventId, v.problems);
-        try { await d.gateway.send({ to: v.hostEmail, subject: tpl.subject, text: tpl.text }); hostNotified = true; } catch { /* reported below */ }
+        try { await d.gateway.send({ to: v.hostEmail, subject: tpl.subject, text: tpl.text, html: renderEmailHtml({ kind: 'REJECTION', subject: tpl.subject, text: tpl.text, problems: v.problems }) }); hostNotified = true; } catch { /* reported below */ }
       }
       return rejected(v.errors, { eventId: v.eventId, hostNotified });
     }

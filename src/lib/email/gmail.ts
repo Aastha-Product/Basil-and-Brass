@@ -108,10 +108,19 @@ export class GmailGateway implements EmailGateway {
       ...(thread.inReplyTo ? [`In-Reply-To: ${thread.inReplyTo}`] : []),
       ...(thread.references ? [`References: ${thread.references}`] : []),
       'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset=UTF-8',
-      'Content-Transfer-Encoding: base64',
     ];
-    const raw = [...headers, '', Buffer.from(e.text, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n')].join('\r\n');
+    const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
+    let raw: string;
+    if (e.html) {
+      // multipart/alternative: plain text first (fallback), designed HTML last (what mail apps show).
+      const boundary = `bb-${crypto.randomUUID()}`;
+      raw = [...headers, `Content-Type: multipart/alternative; boundary="${boundary}"`, '',
+        `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(e.text),
+        `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(e.html),
+        `--${boundary}--`, ''].join('\r\n');
+    } else {
+      raw = [...headers, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(e.text)].join('\r\n');
+    }
     const r = (await this.api('messages/send', { method: 'POST', body: JSON.stringify({ raw: b64url(raw), ...(thread.threadId ? { threadId: thread.threadId } : {}) }) })) as { id: string };
     return { providerId: r.id };
   }
