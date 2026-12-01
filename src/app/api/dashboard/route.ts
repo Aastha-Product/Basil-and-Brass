@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { ingest, processRun } from '@/lib/engine';
 import { deps } from '@/lib/services';
 import { dashboard } from '@/lib/summary';
 
@@ -7,14 +6,12 @@ export const runtime = 'nodejs';
 export const fetchCache = 'force-no-store';
 export const revalidate = 0;
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
 
+/** Read-only and fast: the scheduler (and opening an event page) moves events forward. */
 export async function GET() {
-  const d = deps();
-  // Opening the dashboard also reads new replies and moves live events forward (locked, idempotent).
   try {
-    await ingest(d);
-    for (const r of await d.store.listRunning()) await processRun(d, r.runId);
-  } catch { /* the dashboard still shows what is stored */ }
-  return NextResponse.json(await dashboard(d.store));
+    return NextResponse.json(await dashboard(deps().store));
+  } catch (e) {
+    return NextResponse.json({ error: 'Could not load the dashboard.', detail: e instanceof Error ? e.message : String(e) }, { status: 500 });
+  }
 }

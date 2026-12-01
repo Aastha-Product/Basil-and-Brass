@@ -29,7 +29,7 @@ export default function Dashboard() {
       <h1>{hour < 12 ? 'Good morning.' : hour < 17 ? 'Good afternoon.' : 'Good evening.'}</h1>
       <p className="lead">{t.awaiting ? `The desk is chasing ${t.awaiting} guest${t.awaiting > 1 ? 's' : ''} so you don't have to.` : t.liveEvents ? 'Every guest has replied. Nothing to chase.' : 'No live events. Upload a guest list and the desk takes it from there.'}</p>
 
-      <div className="grid">
+      <div className="grid stats">
         <div className="card stat"><div className="k">Guests invited</div><div className="n">{t.invited}</div><div className="l">across {t.liveEvents} live event{t.liveEvents === 1 ? '' : 's'}</div></div>
         <div className="card stat"><div className="k">Attending</div><div className="n">{t.seats}<span className="muted" style={{ fontSize: 20 }}> / {t.capacity}</span></div><div className="l">{t.total ? Math.round((100 * t.replied) / t.total) : 0}% have replied</div></div>
         <div className="card stat"><div className="k">Awaiting reply</div><div className="n">{t.awaiting}</div><div className="l">reminders go out on their own</div></div>
