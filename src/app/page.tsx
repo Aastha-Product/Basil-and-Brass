@@ -133,11 +133,11 @@ export default function Dashboard() {
           {next ? (
             <a href={`/events/${next.runId}`} className="card glow next-card">
               <Ring value={next.counts.seats} max={next.capacity} size={168} stroke={15} color="var(--brass)">
-                <div><div style={{ font: "500 44px/1 'Fraunces',Georgia,serif" }}>{next.counts.seats}</div><div className="muted" style={{ fontSize: 12 }}>of {next.capacity} seats</div></div>
+                <div><div style={{ font: "500 44px/1 'Playfair Display',Georgia,serif" }}>{next.counts.seats}</div><div className="muted" style={{ fontSize: 12 }}>of {next.capacity} seats</div></div>
               </Ring>
               <div style={{ flex: '1 1 260px' }}>
                 <div className="kicker" style={{ color: 'var(--brass)' }}><span className="pulse" style={{ marginRight: 8 }} />Closing next · {next.eventId}</div>
-                <div style={{ font: "500 32px/1.15 'Fraunces',Georgia,serif", margin: '8px 0 4px' }}>{next.name}</div>
+                <div style={{ font: "500 32px/1.15 'Playfair Display',Georgia,serif", margin: '8px 0 4px' }}>{next.name}</div>
                 <div className="muted">RSVPs close at {timeIST(next.closesAt)} IST</div>
                 <div className="next-stats">
                   <div><div className="kicker">Closes in</div><div className="big-time">{next.closesAt ? mmss(new Date(next.closesAt).getTime() - now) : '—'}</div></div>
@@ -147,19 +147,19 @@ export default function Dashboard() {
                   {next.counts.vipSilent.length > 0 && <div className="mini vipm"><b>♛ {next.counts.vipSilent.length}</b><span>silent VIP</span></div>}
                 </div>
                 <div className="stack" style={{ marginTop: 14 }}>
-                  {[[next.counts.attending, 'var(--green)'], [next.counts.clarifying, 'var(--blue)'], [next.counts.awaiting, 'var(--coral)'], [next.counts.out, '#5d6b61']].map(([v, c]: any, i) => v ? <i key={i} style={{ width: `${(100 * v) / Math.max(1, next.counts.total)}%`, background: c }} /> : null)}
+                  {[[next.counts.attending, 'var(--green)'], [next.counts.clarifying, 'var(--blue)'], [next.counts.awaiting, 'var(--coral)'], [next.counts.out, '#5A6886']].map(([v, c]: any, i) => v ? <i key={i} style={{ width: `${(100 * v) / Math.max(1, next.counts.total)}%`, background: c }} /> : null)}
                 </div>
               </div>
             </a>
           ) : last ? (
             // No live event: the most recent event stays here, with its results, until a new one starts.
             <div className="card glow next-card latest-card">
-              <Ring value={last.counts.seats} max={last.capacity} size={168} stroke={15} color={last.finalSentAt ? 'var(--green)' : '#5d6b61'}>
-                <div><div style={{ font: "500 44px/1 'Fraunces',Georgia,serif" }}>{last.counts.seats}</div><div className="muted" style={{ fontSize: 12 }}>of {last.capacity} seats</div></div>
+              <Ring value={last.counts.seats} max={last.capacity} size={168} stroke={15} color={last.finalSentAt ? 'var(--green)' : '#5A6886'}>
+                <div><div style={{ font: "500 44px/1 'Playfair Display',Georgia,serif" }}>{last.counts.seats}</div><div className="muted" style={{ fontSize: 12 }}>of {last.capacity} seats</div></div>
               </Ring>
               <div style={{ flex: '1 1 260px' }}>
                 <div className="kicker" style={{ color: 'var(--green)' }}>Latest event · {last.eventId} · {last.finalSentAt ? `closed ${fmtIST(last.finalSentAt)}` : last.status === 'SUPERSEDED' ? 'replaced by a newer upload' : 'stopped'}</div>
-                <div style={{ font: "500 32px/1.15 'Fraunces',Georgia,serif", margin: '8px 0 4px' }}>{last.name}</div>
+                <div style={{ font: "500 32px/1.15 'Playfair Display',Georgia,serif", margin: '8px 0 4px' }}>{last.name}</div>
                 <div className="muted">Final headcount <b style={{ color: 'var(--ink)' }}>{last.counts.seats}</b> · reminders every {last.reminderGapMin} min · window {last.windowMin} min</div>
                 <div className="next-stats">
                   <div className="mini"><b style={{ color: 'var(--green)' }}>{last.finalSentAt ? last.outcome.attending : last.counts.attending}</b><span>attending</span></div>
@@ -178,7 +178,7 @@ export default function Dashboard() {
           ) : (
             <div className="card glow quiet">
               <div className="flame" aria-hidden><i /></div>
-              <div style={{ font: "500 30px 'Fraunces',Georgia,serif" }}>The desk is quiet.</div>
+              <div style={{ font: "500 30px 'Playfair Display',Georgia,serif" }}>The desk is quiet.</div>
               <p className="muted" style={{ maxWidth: 460, margin: '8px auto 18px' }}>Drop in a guest list. Invitations go out at once, every reply gets an answer, and the host gets the final headcount when RSVPs close.</p>
               <a className="btn" href="/new">+ Start a new event</a>
             </div>
@@ -257,7 +257,7 @@ export default function Dashboard() {
             {past.length === 0 && <div className="muted">None yet. Finished events and their headcounts appear here.</div>}
             {past.map((e: any) => (
               <a key={e.runId} href={`/events/${e.runId}`} className="past">
-                <Ring value={e.counts.seats} max={e.capacity} size={52} stroke={6} color={e.finalSentAt ? 'var(--green)' : '#5d6b61'}><span style={{ fontSize: 12, fontWeight: 700 }}>{e.counts.seats}</span></Ring>
+                <Ring value={e.counts.seats} max={e.capacity} size={52} stroke={6} color={e.finalSentAt ? 'var(--green)' : '#5A6886'}><span style={{ fontSize: 12, fontWeight: 700 }}>{e.counts.seats}</span></Ring>
                 <div style={{ minWidth: 0 }}>
                   <div><span className="pill id">{e.eventId}</span> <b>{e.name}</b></div>
                   <div className="muted" style={{ fontSize: 13 }}>{e.finalSentAt ? `${e.counts.seats} of ${e.capacity} seats · ${e.counts.waitlisted} waitlisted · ${timeIST(e.finalSentAt)}` : e.status === 'SUPERSEDED' ? `Replaced by a newer upload · ${e.counts.replied} of ${e.counts.total} replied · ${timeIST(e.createdAt)}` : 'Stopped: invitations could not be sent.'}</div>

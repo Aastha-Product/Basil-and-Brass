@@ -104,7 +104,7 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
       {closed && (
         <div className="card glow" style={{ marginTop: 20, display: 'flex', gap: 28, alignItems: 'center', flexWrap: 'wrap' }}>
           <Ring value={c.seats} max={run.capacity} size={170} stroke={16} color="var(--brass)">
-            <div><div style={{ font: "500 44px/1 'Fraunces',Georgia,serif" }}>{c.seats}</div><div className="muted">of {run.capacity} seats</div></div>
+            <div><div style={{ font: "500 44px/1 'Playfair Display',Georgia,serif" }}>{c.seats}</div><div className="muted">of {run.capacity} seats</div></div>
           </Ring>
           <div style={{ flex: '1 1 320px' }}>
             <h1 style={{ margin: '0 0 6px' }}>Headcount ready</h1>
@@ -140,7 +140,7 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
           <h2>Replies so far</h2>
           <div style={{ display: 'flex', gap: 18, alignItems: 'center' }}>
             <Ring value={c.replied} max={c.total} size={128} stroke={12}>
-              <div><div style={{ font: "500 30px/1 'Fraunces',Georgia,serif" }}>{c.total ? Math.round((100 * c.replied) / c.total) : 0}%</div><div className="muted" style={{ fontSize: 12 }}>{c.replied} of {c.total}</div></div>
+              <div><div style={{ font: "500 30px/1 'Playfair Display',Georgia,serif" }}>{c.total ? Math.round((100 * c.replied) / c.total) : 0}%</div><div className="muted" style={{ fontSize: 12 }}>{c.replied} of {c.total}</div></div>
             </Ring>
             <div style={{ flex: 1, fontSize: 14 }}>
               {[['Attending', c.attending, 'var(--green)'], ['Awaiting', c.awaiting, 'var(--coral)'], ['Clarifying', c.clarifying, 'var(--blue)'], ['Declined / out', c.out, 'var(--muted)']].map(([l, n, col]: any) => (
@@ -154,9 +154,9 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2>The desk is on it</h2><span className={`pill ${run.status === 'RUNNING' ? '' : 'grey'}`}>{run.status === 'RUNNING' ? 'running' : 'done'}</span></div>
           <div style={{ background: 'var(--card-2)', borderRadius: 14, padding: '12px 14px', marginBottom: 12 }}>
             {run.status === 'RUNNING' ? (view.nextReminder
-              ? <><div className="muted" style={{ fontSize: 13 }}>Next reminder to {view.dueCount} guest{view.dueCount === 1 ? '' : 's'}</div><div style={{ font: "500 28px 'Fraunces',Georgia,serif" }}>in {mmss(view.nextReminder - now)}</div></>
-              : <><div className="muted" style={{ fontSize: 13 }}>Next step</div><div style={{ font: "500 22px 'Fraunces',Georgia,serif" }}>Seat and report at {timeIST(run.closesAt)}</div></>)
-              : <><div className="muted" style={{ fontSize: 13 }}>Finished</div><div style={{ font: "500 22px 'Fraunces',Georgia,serif" }}>Report sent {timeIST(run.finalSentAt)}</div></>}
+              ? <><div className="muted" style={{ fontSize: 13 }}>Next reminder to {view.dueCount} guest{view.dueCount === 1 ? '' : 's'}</div><div style={{ font: "500 28px 'Playfair Display',Georgia,serif" }}>in {mmss(view.nextReminder - now)}</div></>
+              : <><div className="muted" style={{ fontSize: 13 }}>Next step</div><div style={{ font: "500 22px 'Playfair Display',Georgia,serif" }}>Seat and report at {timeIST(run.closesAt)}</div></>)
+              : <><div className="muted" style={{ fontSize: 13 }}>Finished</div><div style={{ font: "500 22px 'Playfair Display',Georgia,serif" }}>Report sent {timeIST(run.finalSentAt)}</div></>}
           </div>
           <div style={{ fontSize: 14, display: 'grid', gap: 8 }}>
             <div>✓ {view.answered} of {view.replied} replies answered</div>
@@ -191,7 +191,7 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2>Seats · {c.seats} of {run.capacity} {closed ? 'seated' : 'committed'}</h2><span className={`pill ${c.seats <= run.capacity ? '' : 'bad'}`}>within capacity</span></div>
           <SeatPlan capacity={run.capacity} vipSeats={view.vipSeats} guestSeats={view.guestSeats} plusSeats={view.plusSeats} />
-          {closed && <div style={{ marginTop: 14 }}><Outcomes parts={[{ label: 'attending', value: c.attending, color: 'var(--green)' }, { label: 'waitlisted', value: c.waitlisted, color: 'var(--brass)' }, { label: 'declined', value: c.out, color: '#5d6b61' }, { label: 'no reply', value: guests.filter((g: any) => g.finalStatus === 'NO_REPLY').length, color: 'var(--coral)' }]} /></div>}
+          {closed && <div style={{ marginTop: 14 }}><Outcomes parts={[{ label: 'attending', value: c.attending, color: 'var(--green)' }, { label: 'waitlisted', value: c.waitlisted, color: 'var(--brass)' }, { label: 'declined', value: c.out, color: '#5A6886' }, { label: 'no reply', value: guests.filter((g: any) => g.finalStatus === 'NO_REPLY').length, color: 'var(--coral)' }]} /></div>}
         </div>
       </div>
 
@@ -235,7 +235,7 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
                 <tr key={g.guestId} className={g.vip ? 'vip-row' : ''} onClick={() => setSel(g.guestId)} style={{ cursor: 'pointer' }}>
                   <td><b>{g.name || '—'}</b> {g.vip && <span className="pill warn">♛ VIP</span>}<div className="mono" style={{ fontSize: 12, color: 'var(--brass)' }}>{g.guestId}</div></td>
                   <td><span className={`pill ${STATUS_PILL[g.state] ?? 'grey'}`}>{NICE[g.state] ?? g.state}</span></td>
-                  <td style={{ font: "500 18px 'Fraunces',Georgia,serif" }}>{closed ? g.seats : g.answer === 'YES' ? 1 + g.plusOnes : 0}</td>
+                  <td style={{ font: "500 18px 'Playfair Display',Georgia,serif" }}>{closed ? g.seats : g.answer === 'YES' ? 1 + g.plusOnes : 0}</td>
                   <td>{g.dietary.length ? g.dietary.join(', ') : '—'}</td>
                   <td style={{ maxWidth: 280 }}>{g.bounced ? <span className="pill bad">Email bounced: address not found</span> : g.theirWords ? <span className="quote">“{g.theirWords.length > 120 ? g.theirWords.slice(0, 120) + '…' : g.theirWords}”</span> : <span className="muted">No reply yet</span>}</td>
                   <td className="muted" style={{ fontSize: 13.5 }}>{g.ourReply ? `${g.ourReply.kind} · ${g.ourReply.status}` : '—'}{g.remindersSent && !g.theirWords ? ` · ${g.remindersSent} reminder${g.remindersSent > 1 ? 's' : ''}` : ''}</td>
