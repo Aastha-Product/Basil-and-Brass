@@ -30,9 +30,13 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
   useEffect(() => {
     const load = () => fetch(`/api/events/${params.eventId}`).then((r) => r.json()).then(setD).catch(() => {});
     load();
+    // While this page is open it also runs the desk's scheduler step (reads new replies, sends what is due).
+    const kick = () => fetch('/api/tick', { cache: 'no-store' }).then(load).catch(() => {});
+    kick();
+    const k = setInterval(kick, 30000);
     const t = setInterval(load, 8000);
     const c = setInterval(() => setNow(Date.now()), 1000);
-    return () => { clearInterval(t); clearInterval(c); };
+    return () => { clearInterval(t); clearInterval(c); clearInterval(k); };
   }, [params.eventId]);
 
   const view = useMemo(() => {
@@ -227,7 +231,7 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
                   <td><span className={`pill ${STATUS_PILL[g.state] ?? 'grey'}`}>{NICE[g.state] ?? g.state}</span></td>
                   <td style={{ font: "500 18px 'Fraunces',Georgia,serif" }}>{closed ? g.seats : g.answer === 'YES' ? 1 + g.plusOnes : 0}</td>
                   <td>{g.dietary.length ? g.dietary.join(', ') : '—'}</td>
-                  <td style={{ maxWidth: 280 }}>{g.theirWords ? <span className="quote">“{g.theirWords.length > 120 ? g.theirWords.slice(0, 120) + '…' : g.theirWords}”</span> : <span className="muted">No reply yet</span>}</td>
+                  <td style={{ maxWidth: 280 }}>{g.bounced ? <span className="pill bad">Email bounced: address not found</span> : g.theirWords ? <span className="quote">“{g.theirWords.length > 120 ? g.theirWords.slice(0, 120) + '…' : g.theirWords}”</span> : <span className="muted">No reply yet</span>}</td>
                   <td className="muted" style={{ fontSize: 13.5 }}>{g.ourReply ? `${g.ourReply.kind} · ${g.ourReply.status}` : '—'}{g.remindersSent && !g.theirWords ? ` · ${g.remindersSent} reminder${g.remindersSent > 1 ? 's' : ''}` : ''}</td>
                 </tr>
               ))}

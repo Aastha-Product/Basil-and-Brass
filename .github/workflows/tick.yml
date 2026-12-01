@@ -1,14 +1,16 @@
 # Scheduler for the RSVP desk (Vercel Hobby cron runs only once a day).
-# Each run ticks /api/tick every 30 seconds for about 25 minutes. GitHub starts the workflow every
-# 5 minutes; with the concurrency group, a new run waits for the current one, so ticking is close to
-# continuous even when GitHub starts scheduled runs late. Ticks are locked per event and every email
-# has a once-only key, so an extra or overlapping tick can never send anything twice.
-# Opening the dashboard or an event page also advances live events.
+# Each run ticks /api/tick every 30 seconds for about 25 minutes, then starts the next run of
+# itself (workflow_dispatch from GITHUB_TOKEN is allowed to trigger a new run), so ticking never
+# stops. The 5-minute schedule restarts the chain if it ever breaks. Ticks are locked per event and
+# every email has a once-only key, so overlapping or extra ticks can never send anything twice.
 name: tick
 on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch: {}
+permissions:
+  actions: write
+  contents: read
 concurrency:
   group: tick
   cancel-in-progress: false
@@ -24,3 +26,8 @@ jobs:
             echo
             sleep 30
           done
+      - name: Start the next run (keeps the scheduler going without gaps)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run tick.yml --repo "${{ github.repository }}" --ref main || true

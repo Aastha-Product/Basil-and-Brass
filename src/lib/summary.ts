@@ -49,7 +49,7 @@ export async function eventDetail(store: Store, run: RunRow) {
   const [guests, outbound, inbound, audit] = await Promise.all([
     store.listGuests(run.runId), store.listOutbound(run.runId), store.listInbound(run.runId), store.listAudit(run.runId),
   ]);
-  const lastReply = (id: string) => inbound.filter((i) => i.guestId === id).sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime())[0];
+  const lastReply = (id: string) => inbound.filter((i) => i.guestId === id && !String(i.note ?? '').startsWith('bounce')).sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime())[0];
   const ourReply = (id: string) => {
     const mine = outbound.filter((o) => o.guestId === id);
     for (const k of REPLY_ORDER) {
@@ -64,7 +64,7 @@ export async function eventDetail(store: Store, run: RunRow) {
     guests: guests.sort((a, b) => a.order - b.order).map((g) => {
       const r = lastReply(g.guestId);
       return {
-        guestId: g.guestId, name: g.name, email: g.email, vip: g.vip, state: guestState(g, run), answer: g.answer,
+        guestId: g.guestId, name: g.name, email: g.email, vip: g.vip, state: guestState(g, run), answer: g.answer, bounced: inbound.some((i) => i.guestId === g.guestId && String(i.note ?? '').startsWith('bounce')),
         plusOnes: g.plusOnes, dietary: g.dietary, seats: g.seats, finalStatus: g.finalStatus, remindersSent: g.remindersSent, lastEmailedAt: g.lastEmailedAt, invited: g.invited,
         theirWords: r ? stripQuoted(r.body).slice(0, 400) : null, repliedAt: r?.receivedAt ?? null,
         ourReply: ourReply(g.guestId),

@@ -53,8 +53,12 @@ export default function Dashboard() {
     const load = () => fetch('/api/dashboard').then((r) => r.json()).then((j) => { if (!j.error) { setD(j); setErr(false); } else setErr(true); }).catch(() => setErr(true));
     load();
     const t = setInterval(load, 10000);
+    // While the dashboard is open it also runs the desk's scheduler step (reads new replies, sends what is due).
+    const kick = () => fetch('/api/tick', { cache: 'no-store' }).then(load).catch(() => {});
+    kick();
+    const k = setInterval(kick, 30000);
     const c = setInterval(() => setNow(Date.now()), 1000);
-    return () => { clearInterval(t); clearInterval(c); };
+    return () => { clearInterval(t); clearInterval(c); clearInterval(k); };
   }, []);
   if (err && !d) return <main><div className="card" style={{ marginTop: 30 }}>Could not load the dashboard. It retries every 10 seconds.</div></main>;
   if (!d) return <Skeleton />;

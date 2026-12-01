@@ -296,7 +296,11 @@ export async function receiveEmail(deps: Deps, m: IncomingEmail, runs?: RunRow[]
   const { store } = deps;
   if (await store.hasInbound(m.providerId)) return { runId: null };
   const sender = emailOf(m.from);
-  if (sender === deps.gateway.address().toLowerCase()) return { runId: null };
+  if (sender === deps.gateway.address().toLowerCase()) {
+    // Mail from the desk's own address is never an RSVP. Remember it so it is not downloaded again.
+    await store.addInbound({ id: crypto.randomUUID(), runId: null, guestId: null, providerId: m.providerId, from: m.from, to: m.to, subject: m.subject, body: '', receivedAt: m.receivedAt, processed: true, note: "from the desk's own address: ignored", parsed: null });
+    return { runId: null };
+  }
   const running = runs ?? (await store.listRunning());
   const newest = (rs: RunRow[]) => rs.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
 
@@ -349,7 +353,9 @@ export async function ingest(deps: Deps): Promise<number> {
   if (!runs.length) return 0;
   const since = new Date(Math.min(...runs.map((r) => r.createdAt.getTime())) - 5 * 60_000);
   let stored = 0;
+  const started = Date.now();
   for (const id of await deps.gateway.listInboundIds(since)) {
+    if (Date.now() - started > 20_000) break; // leave the rest for the next tick
     if (await deps.store.hasInbound(id)) continue;
     const m = await deps.gateway.getInbound(id);
     if (!m) continue;

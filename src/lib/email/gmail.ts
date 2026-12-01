@@ -117,7 +117,8 @@ export class GmailGateway implements EmailGateway {
   }
 
   async listInboundIds(since: Date) {
-    const q = encodeURIComponent(`in:inbox after:${Math.floor(since.getTime() / 1000)}`);
+    // Skip the desk's own mail (invitations it sent to itself, self-replies): it is never an RSVP.
+    const q = encodeURIComponent(`in:inbox -from:me after:${Math.floor(since.getTime() / 1000)}`);
     const j = (await this.api(`messages?q=${q}&maxResults=100`)) as { messages?: { id: string }[] };
     return (j.messages ?? []).map((m) => m.id);
   }

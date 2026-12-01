@@ -333,3 +333,15 @@ describe('adding one guest from the dashboard', () => {
     expect((await store.listGuests(run.runId))).toHaveLength(3);
   });
 });
+
+describe('own mail', () => {
+  it('remembers mail from the desk\'s own address so it is not read again, and never treats it as an RSVP', async () => {
+    const { deps, gateway, advance, store } = setup();
+    const run = await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com')]);
+    gateway.reply(gateway.address(), 'Yes I am coming', new Date(deps.now().getTime() + 30_000), { subject: 'Re: [EV-01] Annual Client Dinner: will you join us?' });
+    advance(1); await tick(deps);
+    const id = gateway.inbox[0].providerId;
+    expect(await store.hasInbound(id)).toBe(true);
+    expect((await store.listGuests(run.runId))[0].answer).toBe('NONE');
+  });
+});
