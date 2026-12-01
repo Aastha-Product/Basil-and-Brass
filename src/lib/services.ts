@@ -1,11 +1,12 @@
 import { GmailGateway } from './email/gmail';
 import type { Deps } from './engine';
 import { geminiParser } from './gemini';
+import { withFallback } from './ruleParser';
 import { PgStore } from './pgStore';
 
 let cached: Deps | null = null;
 export function deps(): Deps {
-  if (!cached) cached = { store: PgStore.fromEnv(), gateway: new GmailGateway(), parser: geminiParser(), now: () => new Date(), skipTestAddresses: true };
+  if (!cached) cached = { store: PgStore.fromEnv(), gateway: new GmailGateway(), parser: withFallback(geminiParser()), now: () => new Date(), skipTestAddresses: true };
   return cached;
 }
 

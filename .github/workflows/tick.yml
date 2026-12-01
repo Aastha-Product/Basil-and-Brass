@@ -1,18 +1,24 @@
 # Calls the RSVP scheduler so reminders go out and windows close on time.
-# GitHub runs scheduled workflows at most every 5 minutes (sometimes a few minutes late).
+# GitHub starts scheduled workflows at most every 5 minutes (sometimes late), so each run
+# keeps ticking every 30 seconds for about 5 minutes; runs overlap, which is safe because
+# every tick is locked per event and every email has a once-only key.
 name: tick
 on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch: {}
+concurrency:
+  group: tick
+  cancel-in-progress: false
 jobs:
   tick:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
-      - name: Call /api/tick
+      - name: Call /api/tick every 30 seconds
         run: |
-          for i in 1 2 3 4; do
-            curl -fsS "https://basil-and-brass.vercel.app/api/tick" || true
+          for i in $(seq 1 11); do
+            curl -fsS -m 60 "https://basil-and-brass.vercel.app/api/tick" || true
             echo
-            [ $i -lt 4 ] && sleep 60
+            sleep 30
           done
