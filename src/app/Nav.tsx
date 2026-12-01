@@ -9,8 +9,6 @@ const LINKS = [
   { href: '/inbox', label: 'Inbox' },
   { href: '/waitlist', label: 'Waitlist' },
   { href: '/reports', label: 'Reports' },
-  { href: '/evaluations', label: 'Tests' },
-  { href: '/status', label: 'System' },
 ];
 
 /** Top navigation with the current page highlighted. */
