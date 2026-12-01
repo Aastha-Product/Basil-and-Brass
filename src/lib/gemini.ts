@@ -89,6 +89,9 @@ export function geminiModels(primary = process.env.GEMINI_MODEL || 'gemini-3.8-f
   return [...new Set([primary, 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'])];
 }
 
+/** Last failure reason, shown on /api/health (never contains the key). */
+export let lastGeminiError = '';
+
 export function geminiParser(apiKey = geminiKey(), model?: string): ReplyParser {
   const models = geminiModels(model);
   return async (text: string) => {
@@ -97,14 +100,15 @@ export function geminiParser(apiKey = geminiKey(), model?: string): ReplyParser 
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const { status, data } = await geminiRequest(apiKey, m, text);
+          if (status !== 200) lastGeminiError = `${m}: HTTP ${status} ${data.error?.message?.slice(0, 160) ?? ''}`;
           if (status === 503 || status === 429 || status === 404) break; // overloaded or unknown: next model
           if (status !== 200) continue;
           const out = answerText(data);
-          if (!out) continue;
+          if (!out) { lastGeminiError = `${m}: no answer text (finish: ${data.candidates?.[0]?.finishReason ?? 'none'})`; continue; }
           const parsed = validateParse(JSON.parse(out));
           if (parsed) return parsed;
-        } catch {
-          /* retry once, then the next model */
+        } catch (e) {
+          lastGeminiError = `${m}: ${e instanceof Error ? e.message.slice(0, 160) : e}`;
         }
       }
     }

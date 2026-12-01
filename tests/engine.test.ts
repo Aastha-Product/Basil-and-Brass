@@ -3,7 +3,7 @@ import { processRun, receiveEmail, startRun, tick } from '@/lib/engine';
 import { EV, G, setup } from './helpers';
 
 const finalEmail = (gw: { sent: { subject: string; text: string; to: string }[] }) => gw.sent.filter((s) => s.subject === '[EV-01] Final headcount');
-const to = (gw: { sent: { to: string; subject: string }[] }, addr: string) => gw.sent.filter((s) => s.to === addr);
+const to = (gw: { sent: { to: string; subject: string; text: string }[] }, addr: string) => gw.sent.filter((s) => s.to === addr);
 const replyAs = (gw: ReturnType<typeof setup>['gateway'], guestId: string, from: string, body: string, at: Date) =>
   gw.reply(from, body, at, { to: `rsvp+EV-01.${guestId}@basilbrass.test`, subject: 'Re: [EV-01] Annual Client Dinner: will you join us?' });
 
