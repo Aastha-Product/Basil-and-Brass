@@ -3,6 +3,8 @@ import { tick } from '@/lib/engine';
 import { deps } from '@/lib/services';
 
 export const runtime = 'nodejs';
+export const fetchCache = 'force-no-store';
+export const revalidate = 0;
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 

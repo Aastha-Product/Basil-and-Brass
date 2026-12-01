@@ -80,7 +80,7 @@ export class PgStore implements Store {
   static fromEnv() {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error('DATABASE_URL must be set');
-    const sql = neon(url);
+    const sql = neon(url, { fetchOptions: { cache: 'no-store' } }); // never let Next.js cache DB reads
     return new PgStore((text, params) => sql.query(text, params ?? []) as Promise<any[]>);
   }
 

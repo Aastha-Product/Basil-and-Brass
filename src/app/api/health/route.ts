@@ -4,6 +4,8 @@ import * as G from '@/lib/gemini';
 import { deps } from '@/lib/services';
 
 export const runtime = 'nodejs';
+export const fetchCache = 'force-no-store';
+export const revalidate = 0;
 export const dynamic = 'force-dynamic';
 
 /** Setup check: is each service reachable? Shows no secret values. */

@@ -5,6 +5,8 @@ import { deps } from '@/lib/services';
 import { isEmail, validateWorkbook } from '@/lib/validate';
 
 export const runtime = 'nodejs';
+export const fetchCache = 'force-no-store';
+export const revalidate = 0;
 export const maxDuration = 60;
 
 const MAX_BYTES = 2 * 1024 * 1024; // a 120-guest roster is a few KB; 2 MB is generous

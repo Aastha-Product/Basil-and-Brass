@@ -3,6 +3,8 @@ import { processRun, receiveEmail } from '@/lib/engine';
 import { authorised, deps } from '@/lib/services';
 
 export const runtime = 'nodejs';
+export const fetchCache = 'force-no-store';
+export const revalidate = 0;
 export const maxDuration = 60;
 
 /** Webhook path for inbound mail (e.g. from a forwarder). Body: {providerId?, from, to?, subject, body, receivedAt?} */
