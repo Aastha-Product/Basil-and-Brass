@@ -13,8 +13,9 @@ Upload an Excel file (sheets `Guests`, `Event`) and the system emails guests, re
 1. Neon: create a project, open its SQL editor, run `db/schema.sql`. Copy the pooled connection string into `DATABASE_URL`.
 2. Gmail: create an OAuth client and obtain a refresh token (scopes gmail.send + gmail.readonly) for the sending mailbox.
 3. Add the variables from `.env.example` in Vercel.
-4. Deploy to Vercel. Vercel Hobby cron is daily only, so call `GET https://YOUR-APP.vercel.app/api/tick?secret=CRON_SECRET` every minute from a free external scheduler (for example cron-job.org).
-5. Tests: `npm test` (35 tests, fake clock, mock mailbox).
+4. Deploy to Vercel. Vercel Hobby cron is daily only, so `.github/workflows/tick.yml` calls `GET https://YOUR-APP.vercel.app/api/tick` from GitHub Actions (every 5 minutes, 4 ticks per run). An extra scheduler such as cron-job.org (every minute) also works. The tick is public on purpose: it only does work that is already due, runs under a per-event lock, and every email has a once-only key, so extra calls never send anything twice.
+5. Check the setup at `/api/health`: it shows which settings are present (yes/no only, never values) and whether the database, Gmail and Gemini answer.
+6. Tests: `npm test` (35 tests, fake clock, mock mailbox).
 
 ## Assumptions (confirm against the brief)
 - Unclear or opt-out replies end as NOT attending; silent guests are NO_REPLY.

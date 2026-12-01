@@ -22,7 +22,7 @@ export default function Status({ params }: { params: { eventId: string } }) {
         <tbody>{d.guests.map((g: any) => <tr key={g.guestId}><td>{g.guestId}</td><td>{g.name}</td><td>{g.answer}</td><td>{g.plusOnes}</td><td>{g.dietary.join(', ')}</td><td>{g.finalStatus ?? ''}</td></tr>)}</tbody>
       </table>
       <h2>Emails sent</h2>
-      {d.outbound.map((o: any) => <details key={o.key}><summary>{o.status} · {o.to} · {o.subject}</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{o.body}</pre></details>)}
+      {d.outbound.map((o: any) => <details key={o.key}><summary>{o.status}{o.status === 'failed' ? ` (attempt ${o.attempts} of 3: ${o.error ?? 'unknown error'})` : ''} · {o.to} · {o.subject}</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{o.body}</pre></details>)}
       <h2>Replies received</h2>
       {d.inbound.map((i: any, n: number) => <p key={n}>{i.from}: {i.subject} {i.note ? `(${i.note})` : ''}</p>)}
     </main>

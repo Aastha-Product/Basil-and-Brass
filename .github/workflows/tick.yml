@@ -12,9 +12,7 @@ jobs:
       - name: Call /api/tick
         run: |
           for i in 1 2 3 4; do
-            curl -fsS "https://basil-and-brass.vercel.app/api/tick${TICK_SECRET:+?secret=$TICK_SECRET}" || true
+            curl -fsS "https://basil-and-brass.vercel.app/api/tick" || true
             echo
             [ $i -lt 4 ] && sleep 60
           done
-        env:
-          TICK_SECRET: ${{ secrets.CRON_SECRET }}

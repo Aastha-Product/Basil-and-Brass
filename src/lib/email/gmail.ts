@@ -44,10 +44,26 @@ export class GmailGateway implements EmailGateway {
         client_id: this.cfg.clientId, client_secret: this.cfg.clientSecret, refresh_token: this.cfg.refreshToken, grant_type: 'refresh_token',
       }),
     });
-    if (!res.ok) throw new Error(`gmail token refresh failed: ${res.status}`);
+    if (!res.ok) {
+      // Google's error body holds only a code such as "invalid_grant", never a secret.
+      const why = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? '';
+      throw new Error(`gmail token refresh failed: ${res.status}${why ? ` ${why}` : ''}`);
+    }
     const j = (await res.json()) as { access_token: string; expires_in: number };
     this.token = { value: j.access_token, exp: Date.now() + j.expires_in * 1000 };
     return j.access_token;
+  }
+
+  /** For /api/health: can we get a Gmail access token? Returns "ok" or the reason. */
+  async check(): Promise<string> {
+    if (!this.cfg.refreshToken) return 'GMAIL_REFRESH_TOKEN is not set';
+    if (!this.cfg.clientId || !this.cfg.clientSecret) return 'GMAIL_CLIENT_ID or GMAIL_CLIENT_SECRET is not set';
+    try {
+      await this.accessToken();
+      return 'ok';
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
   }
 
   private async api(path: string, init?: RequestInit) {

@@ -39,7 +39,7 @@ export async function POST(req: Request) {
 
   const existing = await d.store.findRunningByEventId(v.event.eventId);
   if (existing) {
-    return NextResponse.json({ ok: false, problems: [`Event ${v.event.eventId} already has a running RSVP. Nothing was sent.`], guestsEmailed: 0 }, { status: 409 });
+    return NextResponse.json({ ok: false, problems: [`Event ${v.event.eventId} already has a running RSVP. Nothing was sent.`], guestsEmailed: 0, statusUrl: `/events/${existing.eventId}` }, { status: 409 });
   }
   const run = await startRun(d, v.event, v.guests);
   return NextResponse.json({ ok: true, eventId: run.eventId, runId: run.runId, guests: v.guests.length, statusUrl: `/events/${run.eventId}` }, { status: 202 });
