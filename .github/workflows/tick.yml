@@ -1,0 +1,20 @@
+# Calls the RSVP scheduler so reminders go out and windows close on time.
+# GitHub runs scheduled workflows at most every 5 minutes (sometimes a few minutes late).
+name: tick
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /api/tick
+        run: |
+          for i in 1 2 3 4; do
+            curl -fsS "https://basil-and-brass.vercel.app/api/tick${TICK_SECRET:+?secret=$TICK_SECRET}" || true
+            echo
+            [ $i -lt 4 ] && sleep 60
+          done
+        env:
+          TICK_SECRET: ${{ secrets.CRON_SECRET }}
