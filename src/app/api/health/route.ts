@@ -11,10 +11,9 @@ export async function GET() {
   const [database, gmail, gemini] = await Promise.all([
     deps().store.listRunning().then(() => 'ok', (e) => `failed: ${e instanceof Error ? e.message.slice(0, 120) : e}`),
     new GmailGateway().check(),
-    G.geminiKey()
-      ? G.geminiParser()('Yes, I will come.').then((p) => (p ? 'ok' : `failed: ${G.lastGeminiError || 'no valid answer'}`))
-      : Promise.resolve('Gemini key is not set'),
+    // Only checks the key is set: calling Gemini here would use up the free quota. Its last error, if any, is shown.
+    Promise.resolve(G.geminiKey() ? (G.lastGeminiError ? `key set; last error: ${G.lastGeminiError}` : 'ok (key set)') : 'Gemini key is not set'),
   ]);
-  const ok = database === 'ok' && gmail === 'ok' && gemini === 'ok';
+  const ok = database === 'ok' && gmail === 'ok' && gemini.startsWith('ok');
   return NextResponse.json({ ok, database, gmail, gemini, commit: process.env.VERCEL_GIT_COMMIT_SHA ?? 'local' }, { status: ok ? 200 : 503 });
 }

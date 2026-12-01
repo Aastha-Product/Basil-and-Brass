@@ -86,7 +86,7 @@ export function answerText(data: GeminiResponse): string | null {
 
 /** Tried in order: the configured model first, then fallbacks for when a model is overloaded (503/429). */
 export function geminiModels(primary = process.env.GEMINI_MODEL || 'gemini-3.8-flash'): string[] {
-  return [...new Set([primary, 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'])];
+  return [...new Set([primary, 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-flash-lite-latest'])];
 }
 
 /** Last failure reason, shown on /api/health (never contains the key). */
