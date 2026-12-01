@@ -113,7 +113,7 @@ a.card:active{transform:scale(.99)}
 .hero{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-top:20px;padding:28px 28px 26px;border-radius:24px;border:1px solid rgba(224,184,103,.25);
  background:radial-gradient(600px 220px at 85% 0%,rgba(224,184,103,.18),transparent 70%),radial-gradient(500px 220px at 0% 100%,rgba(111,211,154,.10),transparent 70%),linear-gradient(160deg,#152a1f,#0f1d16)}
 .hero h1{font-size:46px}
-.hero-side{text-align:right;position:relative;z-index:1}
+.hero-side{text-align:right;position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .clock{font:500 34px/1 'Fraunces',Georgia,serif;color:var(--brass);font-variant-numeric:tabular-nums}
 .status-line{margin-top:8px;font-size:13px;color:var(--ink);display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:99px;background:rgba(111,211,154,.1);border:1px solid rgba(111,211,154,.25)}
 .candles{position:absolute;right:38%;bottom:0;display:flex;gap:18px;opacity:.5;pointer-events:none}
@@ -164,7 +164,7 @@ h2.sec{margin:26px 0 12px}
 .past:first-of-type{border-top:0}.past:hover{background:var(--card-2)}
 .promise ul{list-style:none;padding:0;margin:0;display:grid;gap:10px;font-size:14px}
 .promise li{display:flex;gap:10px;align-items:flex-start}.promise li svg{color:var(--green);flex:none;margin-top:2px}
-@media (max-width:700px){.hero{padding:22px 18px}.hero h1{font-size:34px}.hero-side{text-align:left}.candles{display:none}.clock{font-size:26px}}
+@media (max-width:700px){.hero{padding:22px 18px}.hero h1{font-size:34px}.hero-side{text-align:left;align-items:flex-start}.candles{display:none}.clock{font-size:26px}}
 @media (max-width:700px){h1{font-size:30px}.countdown{font-size:44px}.top{padding:10px 12px;flex-wrap:wrap}.top nav a{padding:6px 10px}.wrap{padding:8px 14px 40px}.step{font-size:11px}}
 `;
 
