@@ -7,12 +7,17 @@ import { isEmail, validateWorkbook } from '@/lib/validate';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
+const MAX_BYTES = 2 * 1024 * 1024; // a 120-guest roster is a few KB; 2 MB is generous
+const tooBig = () => NextResponse.json({ ok: false, problems: ['File is larger than 2 MB. Upload the guest-list template only.'], guestsEmailed: 0 }, { status: 413 });
+
 export async function POST(req: Request) {
+  if (Number(req.headers.get('content-length') ?? 0) > MAX_BYTES + 64 * 1024) return tooBig();
   let buf: Buffer;
   try {
     const form = await req.formData();
     const f = form.get('file');
     if (!(f instanceof File)) return NextResponse.json({ ok: false, problems: ['No file uploaded (field name must be "file").'] }, { status: 400 });
+    if (f.size > MAX_BYTES) return tooBig();
     buf = Buffer.from(await f.arrayBuffer());
   } catch {
     return NextResponse.json({ ok: false, problems: ['Upload must be multipart/form-data with a "file" field.'] }, { status: 400 });
