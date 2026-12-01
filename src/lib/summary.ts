@@ -100,10 +100,13 @@ export async function dashboard(store: Store) {
     const byId = new Map(guests.map((g) => [g.guestId, g]));
     for (const m of inbound.filter((i: InboundRow) => i.guestId)) {
       const g = byId.get(m.guestId!);
-      const reply = outbound.find((o) => o.key === `${m.guestId}:CONFIRM:${m.id}`) ?? (m.note?.startsWith('unclear: asked') ? outbound.find((o) => o.key === `${m.guestId}:CLARIFY`) : undefined);
+      const reply = outbound.find((o) => o.key === `${m.guestId}:CONFIRM:${m.id}` || o.key === `${m.guestId}:NOTE:${m.id}`)
+        ?? (m.note?.startsWith('unclear: asked') ? outbound.find((o) => o.key === `${m.guestId}:CLARIFY`) : undefined);
+      // The opening of the desk's answer (skip the greeting and the bullet list).
+      const gist = reply ? reply.body.split('\n').map((l) => l.trim()).filter((l) => l && !/^(hello|hi|dear)\b/i.test(l) && !l.startsWith('-')).slice(0, 2).join(' ').slice(0, 260) : null;
       feed.push({
         eventId: run.eventId, guestId: m.guestId!, name: g?.name ?? m.guestId!, at: m.receivedAt, words: stripQuoted(m.body).slice(0, 300), note: m.note,
-        ourReply: reply ? reply.body.split('\n').filter(Boolean).slice(1, 6).join(' ').slice(0, 300) : null, ourReplyStatus: reply ? statusText(reply) : null,
+        ourReply: gist, ourReplyStatus: reply ? statusText(reply) : null,
       });
     }
   }
