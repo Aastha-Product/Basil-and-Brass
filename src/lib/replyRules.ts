@@ -6,8 +6,10 @@ export interface ReplyOutcome {
   reason: string;
 }
 
-export const MIN_CONFIDENCE = 0.6;
-export const MAX_PLUS_ONES = 10;
+import { CONFIG } from './config';
+
+export const MIN_CONFIDENCE = CONFIG.MIN_CONFIDENCE;
+export const MAX_PLUS_ONES = CONFIG.MAX_PLUS_ONES;
 
 const OPT_OUT_RE = /\b(unsubscribe|stop\s+(emailing|messaging|contacting|sending)|leave me alone|do not (email|contact|message)|don'?t (email|contact|message) me|remove me from)\b/i;
 export const looksLikeOptOut = (text: string) => OPT_OUT_RE.test(text);

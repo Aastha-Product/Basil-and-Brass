@@ -1,4 +1,5 @@
 import { allocate } from './allocate';
+import { CONFIG } from './config';
 import * as T from './emails';
 import type { EmailGateway, IncomingEmail } from './email/gateway';
 import { stripQuoted, type ReplyParser } from './gemini';
@@ -22,7 +23,7 @@ const done = (status?: string) => status === 'sent' || status === 'skipped_test_
 export const isTestAddress = (email: string) =>
   /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|example|test|invalid|localhost)$/i.test(email.trim());
 
-const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = CONFIG.MAX_SEND_ATTEMPTS;
 const LOCK_MS = 55_000;
 const BUDGET_MS = 40_000;
 const CHUNK = 5;
@@ -205,7 +206,7 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
     if (t.getTime() < run.closesAt.getTime()) {
       const gapMs = run.reminderGapMin * 60_000;
       for (const g of guests) {
-        if (!g.invited || g.answer !== 'NONE' || g.remindersSent >= 2 || !g.lastEmailedAt) continue;
+        if (!g.invited || g.answer !== 'NONE' || g.remindersSent >= CONFIG.MAX_REMINDERS || !g.lastEmailedAt) continue;
         if (t.getTime() < g.lastEmailedAt.getTime() + gapMs) continue;
         const n = (g.remindersSent + 1) as 1 | 2;
         const inviteId = (await store.getOutbound(runId, `${g.guestId}:INVITE`))?.providerId ?? undefined;

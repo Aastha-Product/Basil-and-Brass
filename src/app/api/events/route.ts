@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { apiStatus, CORS } from '@/lib/api';
+import { CONFIG } from '@/lib/config';
 import { rejection } from '@/lib/emails';
 import { isTestAddress, startRun } from '@/lib/engine';
 import { deps } from '@/lib/services';
@@ -12,7 +13,7 @@ export const revalidate = 0;
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = CONFIG.MAX_FILE_BYTES;
 const json = (body: unknown, status: number) => NextResponse.json(body, { status, headers: CORS });
 const rejected = (errors: FileError[], extra: Record<string, unknown> = {}) =>
   json({ ok: false, status: 'rejected', errors, problems: errors.map((e) => e.message), guestsEmailed: 0, ...extra }, 400);

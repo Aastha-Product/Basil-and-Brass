@@ -45,6 +45,23 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
       <h1>{run.name}</h1>
       <p className="muted">{c.total} guests · {run.capacity} seats · reports to {run.hostEmail} · started {fmt(run.createdAt)} · reminders every {run.reminderGapMin} min · window {run.windowMin} min</p>
 
+      {run.finalSentAt && (() => {
+        const final = d.hostEmails.find((h: any) => h.kind === 'Final headcount');
+        const diet = final ? final.body.split('Dietary requirements:')[1]?.trim().split('\n').join(', ') : '';
+        const caterer = `Basil & Brass: ${run.name} (${run.eventId})\nFinal headcount: ${c.seats} people (venue capacity ${run.capacity})\nDietary: ${diet || 'None'}\nChecked by the host before sending.`;
+        const csv = ['guest_id,name,status,seats,dietary', ...d.guests.map((g: any) => [g.guestId, `"${String(g.name).replace(/"/g, '""')}"`, g.finalStatus ?? '', g.seats, `"${g.finalStatus === 'ATTENDING' ? g.dietary.join('; ') : ''}"`].join(','))].join('\n');
+        return (
+          <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ flex: '1 1 260px' }}>
+              <div style={{ font: "600 26px 'Fraunces', Georgia, serif" }}>Headcount ready: {c.seats} of {run.capacity} seats</div>
+              <div className="muted">Emailed to {run.hostEmail}. Check it, then pass it to the caterer yourself: the desk never contacts the caterer.</div>
+            </div>
+            <button className="btn" onClick={() => { navigator.clipboard?.writeText(caterer); alert('Copied. Paste it into your message to the caterer.'); }}>Copy for caterer</button>
+            <a className="btn" style={{ background: 'transparent', color: 'var(--accent)', border: '1px solid var(--accent)' }} href={`data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`} download={`${run.eventId}-headcount.csv`}>Download CSV</a>
+          </div>
+        );
+      })()}
+
       <div className="card" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {steps.map((s, i) => <span key={s} className={`pill ${i < at ? '' : 'grey'}`}>{i < at ? '✓' : i + 1} {s}</span>)}
         <span style={{ marginLeft: 'auto' }}>Window: <b>{closing}</b>{run.closesAt ? ` (at ${fmt(run.closesAt)})` : ''}</span>

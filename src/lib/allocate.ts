@@ -1,3 +1,4 @@
+import { CONFIG } from './config';
 import type { FinalStatus, GuestRow } from './types';
 
 export interface Allocation {
@@ -26,22 +27,26 @@ export function allocate(guests: GuestRow[], capacity: number): Allocation {
     });
 
   let left = capacity;
+  let stopped = false; // strict (non-greedy) seating stops at the first party that does not fit
   const dietary = new Map<string, number>();
   let total = 0;
   for (const g of yes) {
     const need = 1 + Math.max(0, g.plusOnes);
-    if (need <= left) {
+    if (need <= left && !stopped) {
       left -= need;
       total += need;
       statuses.set(g.guestId, { status: 'ATTENDING', seats: need });
       for (const d of g.dietary) dietary.set(d, (dietary.get(d) ?? 0) + 1);
     } else {
       statuses.set(g.guestId, { status: 'WAITLISTED', seats: 0 });
+      if (!CONFIG.GREEDY_SEATING) stopped = true;
     }
   }
   for (const g of guests) {
     if (statuses.has(g.guestId)) continue;
-    if (g.answer === 'NONE' || g.answer === 'CLARIFYING') statuses.set(g.guestId, { status: 'NO_REPLY', seats: 0 });
+    if (g.answer === 'NONE') statuses.set(g.guestId, { status: 'NO_REPLY', seats: 0 });
+    else if (g.answer === 'CLARIFYING') statuses.set(g.guestId, { status: CONFIG.CLARIFY_UNANSWERED_STATUS, seats: 0 });
+    else if (g.answer === 'UNCLEAR_FINAL') statuses.set(g.guestId, { status: CONFIG.UNCLEAR_AFTER_CLARIFY_STATUS, seats: 0 });
     else statuses.set(g.guestId, { status: 'DECLINED', seats: 0 });
   }
   return { statuses, totalHeadcount: total, dietary };

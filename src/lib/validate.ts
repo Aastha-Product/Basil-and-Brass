@@ -8,7 +8,9 @@ export type ValidationResult =
   | { ok: true; event: ParsedEvent; guests: ParsedGuest[]; warnings: string[] }
   | { ok: false; errors: FileError[]; problems: string[]; hostEmail: string | null; eventId: string | null };
 
-export const MAX_GUESTS = 1000;
+import { CONFIG } from './config';
+
+export const MAX_GUESTS = CONFIG.MAX_GUESTS;
 const EMAIL_RE = /^[^\s@,;<>()]+@[^\s@,;<>()]+\.[^\s@,;<>()]{2,}$/;
 export const isEmail = (s: string) => EMAIL_RE.test(s);
 const ID_RE = /^[A-Za-z0-9_.-]+$/;
