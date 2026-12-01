@@ -43,7 +43,7 @@ export interface GuestRow {
   seats: number;
 }
 
-export type OutKind = 'INVITE' | 'REMINDER_1' | 'REMINDER_2' | 'CLARIFY' | 'WAITLIST' | 'FINAL' | 'ESCALATION' | 'REJECTION';
+export type OutKind = 'INVITE' | 'REMINDER_1' | 'REMINDER_2' | 'CLARIFY' | 'CONFIRM' | 'WAITLIST' | 'FINAL' | 'ESCALATION' | 'REJECTION';
 
 export interface OutboundRow {
   runId: string;

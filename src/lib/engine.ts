@@ -158,6 +158,9 @@ export async function processRun(deps: Deps, runId: string): Promise<void> {
       Object.assign(g, outcome.patch);
       if (Object.keys(outcome.patch).length) await store.updateGuest(runId, g.guestId, outcome.patch);
       if (outcome.sendClarify) await mailGuest(deps, run, allowed, g, `${g.guestId}:CLARIFY`, 'CLARIFY', T.clarify(run, g));
+      // Reply back to every clear "yes" (keyed by the reply, so each one is answered exactly once).
+      // Declines and opt-outs get nothing: the brief says they are never emailed again.
+      if (outcome.reason === 'attending') await mailGuest(deps, run, allowed, g, `${g.guestId}:CONFIRM:${m.id}`, 'CONFIRM', T.confirm(run, g));
       await store.updateInbound(m.id, { processed: true, note: outcome.reason, parsed });
       await store.audit(runId, 'reply', { guestId: g.guestId, outcome: outcome.reason }, at);
     }

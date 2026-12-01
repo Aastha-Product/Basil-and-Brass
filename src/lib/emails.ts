@@ -67,6 +67,27 @@ Basil & Brass Events`,
   };
 }
 
+/** Reply back to a clear "yes", so the guest knows what we recorded. Seats are decided when the RSVP window closes. */
+export function confirm(run: RunRow, g: GuestRow) {
+  const party = g.plusOnes > 0 ? `you and ${g.plusOnes} guest${g.plusOnes > 1 ? 's' : ''} (${g.plusOnes + 1} seats)` : 'you (1 seat)';
+  const diet = g.dietary.length ? g.dietary.join(', ') : 'none';
+  return {
+    subject: subject(run.eventId, `Thank you, your reply for ${run.name} is recorded`),
+    text: `Hello ${g.name},
+
+Thank you for your reply. We have recorded:
+
+- Coming: yes
+- Party: ${party}
+- Dietary requirements: ${diet}
+
+If anything is wrong, just reply to this email with the correction. If the event fills up, we will let you know.
+
+Thank you,
+Basil & Brass Events`,
+  };
+}
+
 export function waitlist(run: RunRow, g: GuestRow) {
   return {
     subject: subject(run.eventId, `You are on the waitlist for ${run.name}`),

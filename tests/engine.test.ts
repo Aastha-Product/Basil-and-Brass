@@ -26,8 +26,24 @@ describe('engine', () => {
     replyAs(gateway, 'G002', 'ravi@x.com', 'Yes, coming', new Date(deps.now().getTime() + 60_000));
     for (let i = 0; i < 60; i++) { advance(1); await tick(deps); }
     expect(to(gateway, 'neha@x.com').filter((s) => s.subject.includes('Reminder'))).toHaveLength(2);
-    expect(to(gateway, 'ravi@x.com')).toHaveLength(1); // invite only
+    // invite + one confirmation of the "yes", and no reminders
+    expect(to(gateway, 'ravi@x.com').map((s) => s.subject)).toEqual(['[EV-01] Annual Client Dinner: will you join us?', '[EV-01] Thank you, your reply for Annual Client Dinner is recorded']);
     // reminders fall at +15 and +30 minutes
+  });
+
+  it('replies back to a clear yes with what was recorded, but never emails a guest who declined', async () => {
+    const { deps, gateway, advance } = setup();
+    await startRun(deps, EV(), [G('G001', 'Neha', 'neha@x.com'), G('G002', 'Ravi', 'ravi@x.com')]);
+    const t = deps.now();
+    replyAs(gateway, 'G001', 'neha@x.com', 'Yes, will bring my wife. I am vegetarian', new Date(t.getTime() + 60_000));
+    replyAs(gateway, 'G002', 'ravi@x.com', "Sorry, can't make it", new Date(t.getTime() + 60_000));
+    for (let i = 0; i < 50; i++) { advance(1); await tick(deps); }
+    const neha = to(gateway, 'neha@x.com');
+    const confirm = neha.find((s) => s.subject.includes('recorded'))!;
+    expect(confirm.text).toContain('Hello Neha');
+    expect(confirm.text).toContain('you and 1 guest (2 seats)');
+    expect(confirm.text).toContain('vegetarian');
+    expect(to(gateway, 'ravi@x.com')).toHaveLength(1); // invite only
   });
 
   it('caps reminders at two even when many gaps fit inside the window', async () => {
