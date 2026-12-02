@@ -252,8 +252,8 @@ export default function Dashboard() {
           {/* Add one guest */}
           <div className="card add-card" style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2 style={{ margin: 0 }}>Add a guest</h2><span className="pill">invited at once</span></div>
-            <p className="muted" style={{ fontSize: 13.5, margin: '6px 0 12px' }}>Forgot someone? Add a single email to a live event; they get the invitation right away and are counted like everyone else.</p>
-            <AddGuest events={live.map((e: any) => ({ eventId: e.eventId, runId: e.runId, name: e.name }))} onAdded={() => fetch('/api/dashboard').then((r) => r.json()).then((j) => !j.error && setD(j))} />
+            <p className="muted" style={{ fontSize: 13.5, margin: '6px 0 12px' }}>Invite one person by email. They get the invitation right away and are counted like everyone else.</p>
+            <AddGuest events={live.map((e: any) => ({ eventId: e.eventId, runId: e.runId, name: e.name }))} last={past.find((e: any) => e.status !== 'SUPERSEDED')} onAdded={() => fetch('/api/dashboard').then((r) => r.json()).then((j) => !j.error && setD(j))} />
           </div>
 
           {/* Needs your call */}

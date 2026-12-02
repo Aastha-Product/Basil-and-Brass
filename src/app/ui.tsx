@@ -70,7 +70,9 @@ export const mmss = (ms: number) => {
 };
 
 /** Add one guest (name, email, VIP) to a live event; they are invited straight away. */
-export function AddGuest({ events, onAdded }: { events: { eventId: string; runId: string; name: string }[]; onAdded?: () => void }) {
+type LastEvent = { runId: string; eventId: string; name: string; capacity: number; reminderGapMin: number; windowMin: number; hostEmail: string };
+
+export function AddGuest({ events, onAdded, last }: { events: { eventId: string; runId: string; name: string }[]; onAdded?: () => void; last?: LastEvent }) {
   const [runId, setRunId] = useStateCompat(events[0]?.runId ?? '');
   const [name, setName] = useStateCompat('');
   const [email, setEmail] = useStateCompat('');
@@ -78,6 +80,23 @@ export function AddGuest({ events, onAdded }: { events: { eventId: string; runId
   const [busy, setBusy] = useStateCompat(false);
   const [msg, setMsg] = useStateCompat<{ ok: boolean; text: string } | null>(null);
   const target = events.find((e) => e.runId === runId) ?? events[0];
+
+  // No live event: start a new one-guest event with the last event's settings and invite at once.
+  async function quick(e: React.FormEvent) {
+    e.preventDefault();
+    if (!last) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await fetch('/api/events/quick', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, email, vip, from: last.runId }) });
+      const j = await r.json();
+      if (j.ok) {
+        setMsg({ ok: true, text: `${j.eventId} started and the invitation is on its way${j.testAddress ? ' (test address: recorded, not emailed)' : ''}. Opening it…` });
+        onAdded?.();
+        setTimeout(() => { window.location.href = j.statusUrl; }, 1400);
+      } else setMsg({ ok: false, text: j.error ?? 'Could not send the invite.' });
+    } catch { setMsg({ ok: false, text: 'Could not reach the server.' }); }
+    setBusy(false);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -95,7 +114,19 @@ export function AddGuest({ events, onAdded }: { events: { eventId: string; runId
     setBusy(false);
   }
 
-  if (!events.length) return <p className="muted" style={{ margin: 0 }}>Start an event first; then you can add individual guests here.</p>;
+  if (!events.length) {
+    if (!last) return <p className="muted" style={{ margin: 0 }}>Start your first event from an Excel file (+ New event); then you can invite people one by one here.</p>;
+    return (
+      <form onSubmit={quick} className="addguest">
+        <div className="msg" style={{ margin: 0, fontSize: 13.5 }}>No event is live right now, so this starts a <b>new event</b> with your last event’s settings: {last.name}, {last.capacity} seats, reminders every {last.reminderGapMin} min, RSVPs close after {last.windowMin} min, headcount to {last.hostEmail}.</div>
+        <label>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Guest name" /></label>
+        <label>Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="guest@example.com" /></label>
+        <label className="vipbox"><input type="checkbox" checked={vip} onChange={(e) => setVip(e.target.checked)} /> VIP</label>
+        <button className="btn" disabled={busy || !email}>{busy ? 'Sending…' : 'Start event & send invite'}</button>
+        {msg && <div className={`msg ${msg.ok ? 'ok' : 'bad'}`} style={{ marginTop: 4 }}>{msg.text}</div>}
+      </form>
+    );
+  }
   return (
     <form onSubmit={submit} className="addguest">
       {events.length > 1 && (
