@@ -219,6 +219,13 @@ ol.scen{margin:6px 0 12px;padding-left:20px;font-size:14px}ol.scen li{margin:3px
 ul.checks{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px;font-size:14px}ul.checks li{display:flex;gap:8px;align-items:baseline}ul.checks li span{font-weight:700}ul.checks li.ok span{color:var(--green)}ul.checks li.bad span{color:var(--coral)}ul.checks em{color:var(--muted);font-style:normal;font-size:12.5px}
 .hist-dots{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.hist-dots span{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700}.hist-dots .ok{background:var(--accent-soft);color:var(--green)}.hist-dots .bad{background:var(--bad-soft);color:var(--coral)}
 .top nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.top nav a{white-space:nowrap}
+.evedit{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px 16px;margin-top:16px;padding:16px;background:var(--card-2);border:1px solid var(--line);border-radius:16px}
+.evedit label{display:grid;gap:6px;font-size:12.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.evedit select,.evedit input{font:inherit;font-size:15px;letter-spacing:0;text-transform:none;font-weight:500;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;outline:none;width:100%;box-sizing:border-box}
+.evedit select:focus,.evedit input:focus{border-color:var(--brass)}
+.capbox{display:flex;gap:8px;align-items:center}.capbox input{text-align:center;max-width:110px}
+.capbox button{flex:none;width:40px;height:40px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:20px;cursor:pointer}.capbox button:hover{border-color:var(--brass)}
+@media (max-width:700px){.evedit{grid-template-columns:1fr}}
 details.more-feed>summary,details.reply-drop>summary{list-style:none;cursor:pointer}
 details.more-feed>summary::-webkit-details-marker,details.reply-drop>summary::-webkit-details-marker{display:none}
 details.more-feed>summary{display:flex;justify-content:center;align-items:center;gap:8px;margin:10px 0 4px;padding:10px;border:1px dashed var(--line);border-radius:12px;color:var(--brass);font-weight:600;font-size:14px;transition:background .15s ease}

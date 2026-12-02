@@ -4,6 +4,8 @@ import { useRef, useState } from 'react';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Msg = { ok: boolean; title: string; lines: string[]; warnings?: string[]; link?: string };
 
+const NAME_PRESETS = ['Annual Client Dinner', 'Client Dinner', 'Corporate Offsite', 'Team Lunch', 'Product Launch', 'Networking Evening', 'Board Dinner'];
+
 const SAMPLES = [
   { f: 'BasilBrass_Sample_5_guests.xlsx', t: '5 guests', s: '1 VIP · capacity 4 · quick demo' },
   { f: 'BasilBrass_Sample_Assignment_20_guests.xlsx', t: 'Assignment demo', s: '20 guests · 3 VIPs · capacity 14' },
@@ -17,12 +19,23 @@ export default function NewEvent() {
   const [over, setOver] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<any>(null);
+  const [nameChoice, setNameChoice] = useState('');
+  const [customName, setCustomName] = useState('');
+  const [capacity, setCapacity] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const step = msg?.ok ? 3 : preview ? 2 : 1;
+  const fileName: string = preview?.event?.name ?? '';
+  const chosenName = (nameChoice === '__custom' ? customName : nameChoice || fileName).trim();
+  const capNum = Number(capacity);
+  const capOk = capacity === '' || (Number.isInteger(capNum) && capNum >= 1 && capNum <= 10000);
 
-  const post = (f: File, check: boolean) => {
+  const post = (f: File, check: boolean, overrides = false) => {
     const fd = new FormData();
     fd.append('file', f);
+    if (overrides) {
+      if (chosenName && chosenName !== fileName) fd.append('event_name', chosenName);
+      if (capacity && capNum !== preview?.event?.capacity) fd.append('venue_capacity', String(capNum));
+    }
     return fetch(`/api/events${check ? '?check=1' : ''}`, { method: 'POST', body: fd }).then((res) => res.json().catch(() => ({ ok: false, problems: [`The server answered ${res.status}.`] })));
   };
 
@@ -32,7 +45,7 @@ export default function NewEvent() {
     setBusy(true); setMsg(null); setPreview(null); setFile(f);
     try {
       const j: any = await post(f, true);
-      if (j.ok) setPreview(j);
+      if (j.ok) { setPreview(j); setNameChoice(''); setCustomName(''); setCapacity(String(j.event.capacity)); }
       else {
         // Invalid: submit for real so the host is told (no guest is ever emailed for an invalid file).
         const r: any = await post(f, false);
@@ -51,7 +64,7 @@ export default function NewEvent() {
     if (!file || busy) return;
     setBusy(true);
     try {
-      const j: any = await post(file, false);
+      const j: any = await post(file, false, true);
       if (j.ok) {
         setPreview(null);
         setMsg({ ok: true, title: `${j.eventId} started: invitations are going out to ${j.guests} guest${j.guests === 1 ? '' : 's'}.`, lines: [`RSVPs close at ${new Date(j.closesAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' })} IST.`, ...(j.superseded?.length ? ['This replaces the earlier upload of the same event ID, which has stopped emailing.'] : [])], warnings: j.warnings, link: j.statusUrl });
@@ -66,7 +79,7 @@ export default function NewEvent() {
   }
 
   const reset = () => { setPreview(null); setFile(null); setMsg(null); };
-  const ev = preview?.event;
+  const ev = preview ? { ...preview.event, name: chosenName || preview.event.name, capacity: capOk && capacity ? capNum : preview.event.capacity } : null;
   const vipN = preview ? preview.guests.filter((g: any) => g.vip).length : 0;
   const testN = preview ? preview.guests.filter((g: any) => g.testAddress).length : 0;
   const realN = preview ? preview.guests.length - testN : 0;
@@ -107,9 +120,31 @@ export default function NewEvent() {
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <button className="btn ghost" onClick={reset} disabled={busy}>Choose a different file</button>
-              <button className="btn" onClick={activate} disabled={busy}>{busy ? 'Sending…' : realN ? `Send invitations to ${realN} guest${realN === 1 ? '' : 's'}` : 'Start event (test addresses only)'}</button>
+              <button className="btn" onClick={activate} disabled={busy || !capOk || !chosenName}>{busy ? 'Sending…' : realN ? `Send invitations to ${realN} guest${realN === 1 ? '' : 's'}` : 'Start event (test addresses only)'}</button>
             </div>
           </div>
+          <div className="evedit">
+            <label>Event name
+              <select value={nameChoice} onChange={(e) => setNameChoice(e.target.value)}>
+                <option value="">{fileName} (from the file)</option>
+                {NAME_PRESETS.filter((n) => n !== fileName).map((n) => <option key={n} value={n}>{n}</option>)}
+                <option value="__custom">Custom name…</option>
+              </select>
+            </label>
+            {nameChoice === '__custom' && <label>Your event name<input value={customName} onChange={(e) => setCustomName(e.target.value)} maxLength={120} placeholder="e.g. Diwali Client Evening" autoFocus /></label>}
+            <label>Venue capacity (seats)
+              <div className="capbox">
+                <button type="button" onClick={() => setCapacity(String(Math.max(1, (capNum || 1) - 1)))} aria-label="Fewer seats">−</button>
+                <input type="number" min={1} max={10000} value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+                <button type="button" onClick={() => setCapacity(String(Math.min(10000, (capNum || 0) + 1)))} aria-label="More seats">+</button>
+              </div>
+            </label>
+            <div className="muted" style={{ fontSize: 12.5, alignSelf: 'end' }}>
+              {!capOk ? <span style={{ color: 'var(--coral)' }}>Capacity must be a whole number from 1 to 10,000.</span> : !chosenName ? <span style={{ color: 'var(--coral)' }}>Type an event name.</span>
+                : chosenName !== fileName || (capacity && capNum !== preview.event.capacity) ? 'Changed from the file: these values are used for invitations, seating and the report.' : 'Taken from the Event sheet. Change them here if needed.'}
+            </div>
+          </div>
+          {capOk && capacity && capNum < preview.guests.length && <div className="msg" style={{ marginTop: 10 }}><span className="pill warn">Note</span> {preview.guests.length} guests for {capNum} seats: anyone who doesn't fit goes on the waitlist (VIPs first, then by reply time).</div>}
           <div className="next-stats" style={{ marginTop: 14 }}>
             <div className="mini"><b>{preview.guests.length}</b><span>guests</span></div>
             <div className="mini"><b>{vipN}</b><span>VIPs</span></div>

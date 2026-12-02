@@ -21,7 +21,8 @@ const rejected = (errors: FileError[], extra: Record<string, unknown> = {}) =>
 const tooBig = () => rejected([{ sheet: null, row: null, field: null, message: 'The file is larger than 5 MB. Upload the guest-list template only.' }]);
 
 /** Reads the workbook from multipart/form-data (field "file", or any file field) or from a raw request body. */
-async function readUpload(req: Request): Promise<Buffer | { problem: string }> {
+type Upload = { buf: Buffer; fields: Record<string, string> };
+async function readUpload(req: Request): Promise<Upload | { problem: string }> {
   const type = req.headers.get('content-type') ?? '';
   if (type.includes('multipart/form-data') || type.includes('application/x-www-form-urlencoded')) {
     let form: FormData;
@@ -29,11 +30,13 @@ async function readUpload(req: Request): Promise<Buffer | { problem: string }> {
     const f = (form.get('file') ?? [...form.values()].find((v) => typeof v !== 'string')) as File | null | undefined;
     if (!f || typeof f === 'string') return { problem: 'No file was attached. Send the .xlsx file in a form field named "file".' };
     if (f.size > MAX_BYTES) return { problem: 'TOO_BIG' };
-    return Buffer.from(await f.arrayBuffer());
+    const fields: Record<string, string> = {};
+    for (const [k, v] of form.entries()) if (typeof v === 'string') fields[k] = v;
+    return { buf: Buffer.from(await f.arrayBuffer()), fields };
   }
   const buf = Buffer.from(await req.arrayBuffer());
   if (buf.length > MAX_BYTES) return { problem: 'TOO_BIG' };
-  return buf; // an empty body is reported by the validator as a 0-byte file
+  return { buf, fields: {} }; // an empty body is reported by the validator as a 0-byte file
 }
 
 export async function OPTIONS() {
@@ -61,10 +64,24 @@ export async function POST(req: Request) {
   try {
     if (Number(req.headers.get('content-length') ?? 0) > MAX_BYTES + 64 * 1024) return tooBig();
     const up = await readUpload(req);
-    if (!Buffer.isBuffer(up)) return up.problem === 'TOO_BIG' ? tooBig() : rejected([{ sheet: null, row: null, field: 'file', message: up.problem }]);
+    if ('problem' in up) return up.problem === 'TOO_BIG' ? tooBig() : rejected([{ sheet: null, row: null, field: 'file', message: up.problem }]);
 
     const d = deps();
-    const v = await validateWorkbook(up);
+    const v = await validateWorkbook(up.buf);
+    // Optional form fields chosen on the New event page override the Event sheet's name and capacity.
+    if (v.ok) {
+      const name = (up.fields.event_name ?? '').trim();
+      const capRaw = (up.fields.venue_capacity ?? '').trim();
+      if (name) {
+        if (name.length > 120) return rejected([{ sheet: 'Event', row: null, field: 'event_name', message: 'The event name is longer than 120 characters.' }]);
+        v.event = { ...v.event, name };
+      }
+      if (capRaw) {
+        const cap = Number(capRaw);
+        if (!Number.isInteger(cap) || cap < 1 || cap > 10000) return rejected([{ sheet: 'Event', row: null, field: 'venue_capacity', message: `Capacity must be a whole number from 1 to 10,000 (got "${capRaw}").` }]);
+        v.event = { ...v.event, capacity: cap };
+      }
+    }
     // ?check=1: validate and preview only. Nothing is stored and nobody (guest or host) is emailed.
     if (new URL(req.url).searchParams.get('check') === '1') {
       if (!v.ok) return rejected(v.errors, { eventId: v.eventId, checkOnly: true });
