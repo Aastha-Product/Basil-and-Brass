@@ -69,7 +69,7 @@ export class MemoryStore implements Store {
     return [...this.outbound.values()].filter((o) => o.runId === runId);
   }
   async saveOutbound(row: OutboundRow) {
-    this.outbound.set(`${row.runId}|${row.key}`, { ...row });
+    this.outbound.set(`${row.runId}|${row.key}`, { ...row, at: row.at ?? new Date() });
   }
   async hasInbound(providerId: string) {
     return this.inbound.some((i) => i.providerId === providerId);

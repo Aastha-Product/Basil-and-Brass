@@ -75,6 +75,16 @@ export class GmailGateway implements EmailGateway {
     }
   }
 
+  /** Labels of one message in the desk's mailbox (e.g. SENT, INBOX), or null if Gmail has no such message. */
+  async messageLabels(id: string): Promise<string[] | null> {
+    try {
+      const m = (await this.api(`messages/${encodeURIComponent(id)}?format=minimal`)) as { labelIds?: string[] };
+      return m.labelIds ?? [];
+    } catch {
+      return null;
+    }
+  }
+
   private async api(path: string, init?: RequestInit) {
     const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, {
       ...init,

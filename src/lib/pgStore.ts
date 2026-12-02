@@ -56,7 +56,7 @@ const guestTo = (p: Partial<GuestRow>) => {
 };
 const outFrom = (o: any): OutboundRow => ({
   runId: o.run_id, key: o.key, kind: o.kind, guestId: o.guest_id, to: o.to_email, subject: o.subject, body: o.body,
-  status: o.status, attempts: o.attempts, providerId: o.provider_id, error: o.error,
+  status: o.status, attempts: o.attempts, providerId: o.provider_id, error: o.error, at: o.updated_at ? new Date(o.updated_at) : null,
 });
 const inFrom = (i: any): InboundRow => ({
   id: i.id, runId: i.run_id, guestId: i.guest_id, providerId: i.provider_id, from: i.from_email, to: i.to_email, subject: i.subject,

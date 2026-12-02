@@ -233,6 +233,37 @@ export const CASES: Case[] = [
       s.check('Nothing sent to guests', s.sent.length === 0);
     },
   },
+  {
+    id: 'recording', title: 'Every email sent and every reply received is recorded', tags: ['recording', 'audit'],
+    expected: 'Every email the mailbox sent has a record with its message ID, every reply that arrived is stored once with the guest it belongs to, and the headcount CSV matches the final report.',
+    scenario: ['Four guests; Asha yes +1 vegetarian, Ravi "maybe" then "still not sure", Neha declines, Kabir silent', 'One reply is delivered twice (duplicate)', 'Window closes'],
+    run: async (s) => {
+      await s.start(EVENT(), [G('G001', 'Asha'), G('G002', 'Ravi'), G('G003', 'Neha'), G('G004', 'Kabir')]);
+      s.reply('G001', 'Asha', 'Yes, coming with my husband. We are vegetarian', 1);
+      s.reply('G002', 'Ravi', 'Maybe, let me check', 2);
+      s.reply('G003', 'Neha', 'Sorry, cannot make it', 3);
+      await s.minutes(5);
+      s.reply('G002', 'Ravi', 'Still not sure', 1);
+      s.gateway.inbox.push({ ...s.gateway.inbox[0] }); // the same Gmail message delivered twice
+      await s.minutes(42);
+      const out = await s.store.listOutbound(s.runId);
+      const sentRecs = out.filter((o) => o.status === 'sent');
+      const ids = new Set(sentRecs.map((o) => o.providerId));
+      s.check('Every email the mailbox sent has a record', s.sent.every((m) => ids.has((m as { providerId?: string }).providerId ?? '')), `${s.sent.length} sent, ${sentRecs.length} records`);
+      s.check('No record without a sent email', sentRecs.length === s.sent.length);
+      const inbound = await s.store.listInbound(s.runId);
+      const uniqueIn = new Set(s.gateway.inbox.map((m) => m.providerId));
+      s.check('Every reply that arrived is stored exactly once', inbound.length === uniqueIn.size, `${s.gateway.inbox.length} delivered (1 duplicate), ${inbound.length} stored`);
+      s.check('Every stored reply is tied to its guest', inbound.every((m) => m.guestId));
+      s.check('Every stored reply was read', inbound.every((m) => m.processed && m.note));
+      const { headcountCsv } = await import('./records');
+      const csv = headcountCsv((await s.store.getRun(s.runId))!, await s.store.listGuests(s.runId), new Map());
+      const report = s.report() ?? '';
+      const total = /Total headcount: (\d+)/.exec(report)?.[1];
+      s.check('Headcount CSV total matches the final report', csv.includes(`Total headcount,${total}`), `report ${total}`);
+      s.check('CSV has one row per guest', ['G001', 'G002', 'G003', 'G004'].every((id) => csv.includes(`\r\n${id},`)));
+    },
+  },
 ];
 
 export const caseList = () => CASES.map(({ id, title, tags, expected, scenario }) => ({ id, title, tags, expected, scenario }));

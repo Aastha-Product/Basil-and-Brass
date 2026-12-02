@@ -96,7 +96,8 @@ export default function ReportsPage() {
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <Report runId={r.runId} />
-                <a className="chip" href={`/api/events/${r.runId}/report`} download={`${r.eventId}-final-headcount.txt`}>Download .txt</a>
+                <a className="chip" href={`/api/events/${r.runId}/report?format=csv`} download={`${r.eventId}-final-headcount.csv`}>⬇ Download CSV</a>
+                <a className="chip" href={`/api/events/${r.runId}/emails?format=csv`} download={`${r.eventId}-email-record.csv`}>⬇ Email record CSV</a>
                 <a className="chip" href={`/events/${r.runId}`}>Open event</a>
               </div>
             </div>

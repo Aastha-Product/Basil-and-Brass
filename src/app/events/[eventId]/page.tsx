@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AddGuest, Bar, Outcomes, Ring, SeatPlan, fmtIST, mmss, timeIST } from '../../ui';
 import CatererCard from './CatererCard';
+import EmailRecord from './EmailRecord';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const STATUS_PILL: Record<string, string> = { ATTENDING: '', 'ATTENDING (pending seating)': '', WAITLISTED: 'warn', CLARIFYING: 'blue', AWAITING: 'bad', NO_REPLY: 'bad', DECLINED: 'grey', 'OPTED OUT': 'grey', 'UNCLEAR (not attending)': 'grey' };
@@ -246,6 +247,9 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
         </div>
         <div className="muted" style={{ fontSize: 13, padding: '12px 20px' }}>Showing {shown.length} of {guests.length} · max 1 invite + 2 reminders each · every email goes to the guest's own address</div>
       </div>
+
+      {/* Every email sent and received, with a Gmail cross-check */}
+      <EmailRecord runId={d.run.runId} eventId={d.run.eventId} tick={d.emailsSent * 1000 + d.activity.length} />
 
       {/* Activity */}
       <div className="card" style={{ marginTop: 16 }}>

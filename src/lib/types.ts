@@ -59,6 +59,8 @@ export interface OutboundRow {
   attempts: number;
   providerId: string | null;
   error: string | null;
+  /** When this record was last written (sent, retried or failed). */
+  at?: Date | null;
 }
 
 export interface InboundRow {
