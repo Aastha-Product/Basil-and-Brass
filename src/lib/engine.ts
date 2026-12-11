@@ -35,6 +35,19 @@ export const isBounce = (m: { from: string; subject: string }) =>
   /mailer-daemon|postmaster|mail delivery (sub)?system/i.test(m.from) ||
   /(delivery status notification \(failure\)|undeliverable|undelivered mail|returned mail|delivery (has )?failed|address not found|mail delivery failed)/i.test(m.subject);
 
+/** The recipient(s) a delivery-failure notice says could not be reached (Gmail and standard DSN wording). */
+export function failedRecipients(text: string): string[] {
+  const out = new Set<string>();
+  const res = [
+    /x-failed-recipients:\s*([^\s,;]+@[^\s,;>]+)/gi,
+    /final-recipient:\s*rfc822;\s*<?([^\s,;>]+@[^\s,;>]+)/gi,
+    /original-recipient:\s*rfc822;\s*<?([^\s,;>]+@[^\s,;>]+)/gi,
+    /(?:wasn'?t|was not|could not be|couldn'?t be) delivered to\s+<?([^\s<>]+@[^\s<>]+)/gi,
+  ];
+  for (const re of res) for (const m of text.matchAll(re)) out.add(m[1].toLowerCase().replace(/[>.,;:)]+$/, ''));
+  return [...out];
+}
+
 const addMin = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
 const emailOf = (header: string) => (/<([^>]+)>/.exec(header)?.[1] ?? header).trim().toLowerCase();
 
@@ -328,8 +341,15 @@ export async function receiveEmail(deps: Deps, m: IncomingEmail, runs?: RunRow[]
   // Bounce notice: tie it to the guest whose address failed, log it, and never treat it as an RSVP.
   if (isBounce(m)) {
     const text = `${m.subject}\n${m.body}`.toLowerCase();
+    const failed = failedRecipients(text);
+    const desk = deps.gateway.address().toLowerCase();
     for (const r of [...running].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())) {
-      const g = (await store.listGuests(r.runId)).find((x) => text.includes(x.email.toLowerCase()));
+      const guests = await store.listGuests(r.runId);
+      // The address the notice says failed wins. Otherwise any guest address quoted in the notice, but never the
+      // desk's own address: a bounce quotes the original email, whose sender is the desk.
+      const g = failed.length
+        ? guests.find((x) => failed.includes(x.email.toLowerCase()))
+        : guests.find((x) => x.email.toLowerCase() !== desk && text.includes(x.email.toLowerCase()));
       if (g) {
         await store.addInbound({ id: crypto.randomUUID(), runId: r.runId, guestId: g.guestId, providerId: m.providerId, from: m.from, to: m.to, subject: m.subject, body: m.body.slice(0, 4000), receivedAt: m.receivedAt, processed: true, note: BOUNCE_NOTE, parsed: null });
         await store.audit(r.runId, 'bounce', { guestId: g.guestId, email: g.email }, deps.now());
