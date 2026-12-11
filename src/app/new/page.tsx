@@ -22,12 +22,16 @@ export default function NewEvent() {
   const [nameChoice, setNameChoice] = useState('');
   const [customName, setCustomName] = useState('');
   const [capacity, setCapacity] = useState('');
+  const [gap, setGap] = useState('15');
+  const [win, setWin] = useState('45');
   const input = useRef<HTMLInputElement>(null);
   const step = msg?.ok ? 3 : preview ? 2 : 1;
   const fileName: string = preview?.event?.name ?? '';
   const chosenName = (nameChoice === '__custom' ? customName : nameChoice || fileName).trim();
   const capNum = Number(capacity);
   const capOk = capacity === '' || (Number.isInteger(capNum) && capNum >= 1 && capNum <= 10000);
+  const minsOk = (v: string) => Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 10080;
+  const timeOk = minsOk(gap) && minsOk(win);
 
   const post = (f: File, check: boolean, overrides = false) => {
     const fd = new FormData();
@@ -35,6 +39,9 @@ export default function NewEvent() {
     if (overrides) {
       if (chosenName && chosenName !== fileName) fd.append('event_name', chosenName);
       if (capacity && capNum !== preview?.event?.capacity) fd.append('venue_capacity', String(capNum));
+      // Always sent: the page sets 15 / 45 by default, whatever the file says.
+      fd.append('reminder_gap_minutes', String(Number(gap)));
+      fd.append('rsvp_window_minutes', String(Number(win)));
     }
     return fetch(`/api/events${check ? '?check=1' : ''}`, { method: 'POST', body: fd }).then((res) => res.json().catch(() => ({ ok: false, problems: [`The server answered ${res.status}.`] })));
   };
@@ -45,7 +52,7 @@ export default function NewEvent() {
     setBusy(true); setMsg(null); setPreview(null); setFile(f);
     try {
       const j: any = await post(f, true);
-      if (j.ok) { setPreview(j); setNameChoice(''); setCustomName(''); setCapacity(String(j.event.capacity)); }
+      if (j.ok) { setPreview(j); setNameChoice(''); setCustomName(''); setCapacity(String(j.event.capacity)); setGap('15'); setWin('45'); }
       else {
         // Invalid: submit for real so the host is told (no guest is ever emailed for an invalid file).
         const r: any = await post(f, false);
@@ -79,7 +86,7 @@ export default function NewEvent() {
   }
 
   const reset = () => { setPreview(null); setFile(null); setMsg(null); };
-  const ev = preview ? { ...preview.event, name: chosenName || preview.event.name, capacity: capOk && capacity ? capNum : preview.event.capacity } : null;
+  const ev = preview ? { ...preview.event, name: chosenName || preview.event.name, capacity: capOk && capacity ? capNum : preview.event.capacity, reminderGapMin: minsOk(gap) ? Number(gap) : 15, windowMin: minsOk(win) ? Number(win) : 45 } : null;
   const vipN = preview ? preview.guests.filter((g: any) => g.vip).length : 0;
   const testN = preview ? preview.guests.filter((g: any) => g.testAddress).length : 0;
   const realN = preview ? preview.guests.length - testN : 0;
@@ -120,7 +127,7 @@ export default function NewEvent() {
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <button className="btn ghost" onClick={reset} disabled={busy}>Choose a different file</button>
-              <button className="btn" onClick={activate} disabled={busy || !capOk || !chosenName}>{busy ? 'Sending…' : realN ? `Send invitations to ${realN} guest${realN === 1 ? '' : 's'}` : 'Start event (test addresses only)'}</button>
+              <button className="btn" onClick={activate} disabled={busy || !capOk || !chosenName || !timeOk}>{busy ? 'Sending…' : realN ? `Send invitations to ${realN} guest${realN === 1 ? '' : 's'}` : 'Start event (test addresses only)'}</button>
             </div>
           </div>
           <div className="evedit">
@@ -139,6 +146,25 @@ export default function NewEvent() {
                 <button type="button" onClick={() => setCapacity(String(Math.min(10000, (capNum || 0) + 1)))} aria-label="More seats">+</button>
               </div>
             </label>
+            <label>Reminder gap (minutes)
+              <div className="capbox">
+                <button type="button" onClick={() => setGap(String(Math.max(1, (Number(gap) || 2) - 1)))} aria-label="Shorter gap">−</button>
+                <input type="number" min={1} max={10080} value={gap} onChange={(e) => setGap(e.target.value)} />
+                <button type="button" onClick={() => setGap(String((Number(gap) || 0) + 1))} aria-label="Longer gap">+</button>
+              </div>
+            </label>
+            <label>RSVP window (minutes)
+              <div className="capbox">
+                <button type="button" onClick={() => setWin(String(Math.max(1, (Number(win) || 2) - 1)))} aria-label="Shorter window">−</button>
+                <input type="number" min={1} max={10080} value={win} onChange={(e) => setWin(e.target.value)} />
+                <button type="button" onClick={() => setWin(String((Number(win) || 0) + 1))} aria-label="Longer window">+</button>
+              </div>
+            </label>
+            <div className="muted" style={{ fontSize: 12.5, gridColumn: '1 / -1' }}>
+              Set to <b>15</b> and <b>45</b> by default. The file says {preview.event.reminderGapMin} and {preview.event.windowMin}{preview.event.reminderGapMin === 15 && preview.event.windowMin === 45 ? ' too' : ''}.{' '}
+              {(gap !== '15' || win !== '45') && <button type="button" className="chip" style={{ padding: '2px 10px', fontSize: 12.5 }} onClick={() => { setGap('15'); setWin('45'); }}>Reset to 15 / 45</button>}
+              {!timeOk && <span style={{ color: 'var(--coral)' }}> Reminder gap and window must be whole minutes from 1 to 10,080.</span>}
+            </div>
             <div className="muted" style={{ fontSize: 12.5, alignSelf: 'end' }}>
               {!capOk ? <span style={{ color: 'var(--coral)' }}>Capacity must be a whole number from 1 to 10,000.</span> : !chosenName ? <span style={{ color: 'var(--coral)' }}>Type an event name.</span>
                 : chosenName !== fileName || (capacity && capNum !== preview.event.capacity) ? 'Changed from the file: these values are used for invitations, seating and the report.' : 'Taken from the Event sheet. Change them here if needed.'}
@@ -155,7 +181,7 @@ export default function NewEvent() {
           <p className="muted" style={{ fontSize: 14, margin: '12px 0 0' }}>
             RSVPs close {ev.windowMin} min after you press send. Reminders at +{ev.reminderGapMin} and +{ev.reminderGapMin * 2} min{ev.reminderGapMin * 2 >= ev.windowMin ? ' (only those before the close are sent)' : ''}. The final headcount goes to <b style={{ color: 'var(--ink)' }}>{ev.hostEmail}</b>{preview.hostTestAddress ? ' (a test address: recorded, not emailed)' : ''}.
           </p>
-          {ev.reminderGapMin < 10 && <div className="msg bad" style={{ marginTop: 12 }}><b>Check the timing:</b> this file sets reminders every <b>{ev.reminderGapMin} minute{ev.reminderGapMin === 1 ? '' : 's'}</b> and RSVPs close after <b>{ev.windowMin} minutes</b> (Event sheet: reminder_gap_minutes, rsvp_window_minutes). If you meant 15 and 45, change the file and upload it again.</div>}
+          {ev.reminderGapMin < 10 && <div className="msg bad" style={{ marginTop: 12 }}><b>Check the timing:</b> reminders every <b>{ev.reminderGapMin} minute{ev.reminderGapMin === 1 ? '' : 's'}</b> and RSVPs close after <b>{ev.windowMin} minutes</b>. Press “Reset to 15 / 45” above if you meant the usual timing.</div>}
           {preview.replaces &&<div className="msg bad" style={{ marginTop: 12 }}>This replaces the live upload of {ev.eventId} (“{preview.replaces.name}”). That run stops emailing when you send.</div>}
           {testN > 0 && <div className="msg" style={{ marginTop: 12 }}><span className="pill warn">Note</span> {testN} address{testN > 1 ? 'es are' : ' is'} on a test domain (example.com etc.): recorded but never emailed.</div>}
           {preview.warnings?.map((w: string, i: number) => <p key={i} style={{ margin: '8px 0 0' }}><span className="pill warn">Warning</span> {w}</p>)}

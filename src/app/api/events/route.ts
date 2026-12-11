@@ -81,6 +81,21 @@ export async function POST(req: Request) {
         if (!Number.isInteger(cap) || cap < 1 || cap > 10000) return rejected([{ sheet: 'Event', row: null, field: 'venue_capacity', message: `Capacity must be a whole number from 1 to 10,000 (got "${capRaw}").` }]);
         v.event = { ...v.event, capacity: cap };
       }
+      // Reminder gap and RSVP window chosen on the New event page (it sets 15 and 45 by default).
+      const mins = (k: 'reminder_gap_minutes' | 'rsvp_window_minutes', label: string) => {
+        const raw = (up.fields[k] ?? '').trim();
+        if (!raw) return null;
+        const n = Number(raw);
+        if (!Number.isInteger(n) || n < 1 || n > 10080) return { error: `${label} must be a whole number of minutes from 1 to 10,080 (got "${raw}").` };
+        return { n };
+      };
+      const gap = mins('reminder_gap_minutes', 'Reminder gap');
+      const win = mins('rsvp_window_minutes', 'RSVP window');
+      for (const [x, field] of [[gap, 'reminder_gap_minutes'], [win, 'rsvp_window_minutes']] as const) {
+        if (x && 'error' in x) return rejected([{ sheet: 'Event', row: null, field, message: x.error! }]);
+      }
+      if (gap && 'n' in gap) v.event = { ...v.event, reminderGapMin: gap.n! };
+      if (win && 'n' in win) v.event = { ...v.event, windowMin: win.n! };
     }
     // ?check=1: validate and preview only. Nothing is stored and nobody (guest or host) is emailed.
     if (new URL(req.url).searchParams.get('check') === '1') {

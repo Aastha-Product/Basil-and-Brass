@@ -21,7 +21,8 @@ function nextId(base: string, used: Set<string>) {
 
 /**
  * POST /api/events/quick {name?, email, vip?, from}: when no event is live, start a new one-guest event
- * that copies the settings of event run `from` (capacity, reminder gap, window, host) and invite at once.
+ * that copies event run `from` (name, capacity, host), with reminders every 15 minutes and a 45-minute window,
+ * and invite at once.
  */
 export async function POST(req: Request) {
   try {
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
     if (!base) return NextResponse.json({ ok: false, error: 'Start your first event from an Excel file; quick invites copy its settings.' }, { status: 409, headers: CORS });
     const runs = await d.store.listRecentRuns(200);
     const eventId = nextId(base.eventId, new Set(runs.map((r) => r.eventId.toUpperCase())));
-    const run = await startRun(d, { eventId, name: base.name, capacity: base.capacity, hostEmail: base.hostEmail, reminderGapMin: base.reminderGapMin, windowMin: base.windowMin },
+    const run = await startRun(d, { eventId, name: base.name, capacity: base.capacity, hostEmail: base.hostEmail, reminderGapMin: 15, windowMin: 45 },
       [{ guestId: 'G001', name: String(body?.name ?? '').trim().slice(0, 80), email, vip: body?.vip === true }]);
     await d.store.audit(run.runId, 'quick_invite', { copiedFrom: base.eventId, email }, d.now());
     return NextResponse.json({ ok: true, runId: run.runId, eventId, closesAt: run.closesAt, testAddress: isTestAddress(email), statusUrl: `/events/${run.runId}` }, { status: 201, headers: CORS });

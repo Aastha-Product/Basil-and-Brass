@@ -118,7 +118,7 @@ export function AddGuest({ events, onAdded, last }: { events: { eventId: string;
     if (!last) return <p className="muted" style={{ margin: 0 }}>Start your first event from an Excel file (+ New event); then you can invite people one by one here.</p>;
     return (
       <form onSubmit={quick} className="addguest">
-        <div className="msg" style={{ margin: 0, fontSize: 13.5 }}>No event is live right now, so this starts a <b>new event</b> with your last event’s settings: {last.name}, {last.capacity} seats, reminders every {last.reminderGapMin} min, RSVPs close after {last.windowMin} min, headcount to {last.hostEmail}.</div>
+        <div className="msg" style={{ margin: 0, fontSize: 13.5 }}>No event is live right now, so this starts a <b>new event</b> with your last event’s settings: {last.name}, {last.capacity} seats, reminders every 15 min, RSVPs close after 45 min, headcount to {last.hostEmail}.</div>
         <label>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Guest name" /></label>
         <label>Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="guest@example.com" /></label>
         <label className="vipbox"><input type="checkbox" checked={vip} onChange={(e) => setVip(e.target.checked)} /> VIP</label>
