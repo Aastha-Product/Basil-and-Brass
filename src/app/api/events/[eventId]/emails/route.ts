@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { CORS, findRun } from '@/lib/api';
-import { GmailGateway } from '@/lib/email/gmail';
 import { emailLog, logCsv } from '@/lib/records';
 import { deps } from '@/lib/services';
 
@@ -26,10 +25,10 @@ export async function GET(req: Request, { params }: { params: { eventId: string 
       return new NextResponse(logCsv(rows), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${run.eventId}-email-record.csv"`, ...CORS } });
     }
     let verify: unknown = undefined;
-    if (q.get('verify') === '1' && d.gateway instanceof GmailGateway) {
-      const gw = d.gateway;
+    const gw = d.gateway as typeof d.gateway & { messageLabels?: (id: string) => Promise<string[] | null> };
+    if (q.get('verify') === '1' && gw.messageLabels) {
       const checks = await Promise.all(rows.filter((r) => r.providerId).slice(0, 200).map(async (r) => {
-        const labels = await gw.messageLabels(r.providerId!);
+        const labels = await gw.messageLabels!(r.providerId!);
         const ok = labels !== null && (r.direction === 'sent' ? labels.includes('SENT') : true);
         return { at: r.at, direction: r.direction, kind: r.kind, name: r.name, providerId: r.providerId, inGmail: labels !== null, labels: labels ?? [], ok };
       }));

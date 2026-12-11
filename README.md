@@ -124,6 +124,6 @@ npm run test:replies   # 40 sample replies against the real Gemini (needs GEMINI
 npm run dev
 ```
 
-Environment variables (see `.env.example`): `DATABASE_URL`, `GEMINI_API_KEY` (or `Gemini_API`), `GEMINI_MODEL`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `GMAIL_ADDRESS`, `GMAIL_FROM_NAME`, `INBOUND_SECRET`. Apply `db/schema.sql` once to the database. Every push to `main` deploys to Vercel; `/api/health` shows the deployed commit.
+Environment variables (see `.env.example`): `DATABASE_URL`, `GEMINI_API_KEY` (or `Gemini_API`), `GEMINI_MODEL`, `GMAIL_ADDRESS`, `GMAIL_FROM_NAME`, `INBOUND_SECRET`, and for email **either** `GMAIL_APP_PASSWORD` (recommended: a Gmail app password; mail is sent over SMTP and replies are read over IMAP, and it does not expire) **or** `GMAIL_CLIENT_ID` + `GMAIL_CLIENT_SECRET` + `GMAIL_REFRESH_TOKEN` (Gmail API with OAuth; the refresh token expires after 7 days while the Google app is in testing). When `GMAIL_APP_PASSWORD` is set it is used. Apply `db/schema.sql` once to the database. Every push to `main` deploys to Vercel; `/api/health` shows the deployed commit.
 
 See [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) for the 3–4 minute demo walkthrough.

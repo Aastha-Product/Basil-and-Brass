@@ -1,3 +1,4 @@
+import { AppPasswordGateway } from './email/appPassword';
 import { GmailGateway } from './email/gmail';
 import type { Deps } from './engine';
 import { geminiParser } from './gemini';
@@ -5,8 +6,11 @@ import { withFallback } from './ruleParser';
 import { PgStore } from './pgStore';
 
 let cached: Deps | null = null;
+
+/** Gmail with an app password (SMTP + IMAP) when GMAIL_APP_PASSWORD is set; otherwise the Gmail API with OAuth. */
+export const mailGateway = () => (AppPasswordGateway.configured() ? new AppPasswordGateway() : new GmailGateway());
 export function deps(): Deps {
-  if (!cached) cached = { store: PgStore.fromEnv(), gateway: new GmailGateway(), parser: withFallback(geminiParser()), now: () => new Date(), skipTestAddresses: true };
+  if (!cached) cached = { store: PgStore.fromEnv(), gateway: mailGateway(), parser: withFallback(geminiParser()), now: () => new Date(), skipTestAddresses: true };
   return cached;
 }
 

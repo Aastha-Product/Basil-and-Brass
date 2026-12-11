@@ -1,3 +1,4 @@
 /** @type {import('next').NextConfig} */
-const nextConfig = { serverExternalPackages: ['exceljs'], experimental: { serverComponentsExternalPackages: ['exceljs'] } };
+const external = ['exceljs', 'imapflow', 'nodemailer', 'mailparser'];
+const nextConfig = { serverExternalPackages: external, experimental: { serverComponentsExternalPackages: external } };
 export default nextConfig;
