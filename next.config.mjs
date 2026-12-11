@@ -1,4 +1,4 @@
 /** @type {import('next').NextConfig} */
-const external = ['exceljs', 'imapflow', 'nodemailer', 'mailparser'];
-const nextConfig = { serverExternalPackages: external, experimental: { serverComponentsExternalPackages: external } };
+// Next.js 14: these server-only packages are loaded from node_modules instead of being bundled.
+const nextConfig = { experimental: { serverComponentsExternalPackages: ['exceljs', 'imapflow', 'nodemailer', 'mailparser'] } };
 export default nextConfig;
