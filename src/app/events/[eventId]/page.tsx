@@ -112,6 +112,7 @@ export default function EventPage({ params }: { params: { eventId: string } }) {
             <p className="muted" style={{ margin: '0 0 16px' }}>{c.attending} guests + {Math.max(0, c.seats - c.attending)} plus-ones. Emailed to {run.hostEmail}. Check it, then pass it to the caterer yourself: the desk never contacts the caterer.</p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <a className="btn" href="#caterer">Send plan to caterer</a>
+              <a className="btn ghost" href={`/api/events/${run.runId}/report?format=csv`} download={`${run.eventId}-final-headcount.csv`}>⬇ Download report (CSV)</a>
               <button className="btn ghost" onClick={() => { navigator.clipboard?.writeText(caterer); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? 'Copied ✓' : 'Copy for caterer'}</button>
               <a className="btn ghost" href={`data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`} download={`${run.eventId}-headcount.csv`}>Download CSV</a>
               <a className="btn ghost" href={`/api/events/${run.runId}/report`} target="_blank" rel="noreferrer">Plain-text report</a>

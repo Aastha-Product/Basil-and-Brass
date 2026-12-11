@@ -31,7 +31,6 @@ export default function EmailRecord({ runId, eventId, tick }: { runId: string; e
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button className="chip" onClick={verify} disabled={busy}>{busy ? 'Checking Gmail…' : '✓ Check with Gmail'}</button>
-          <a className="chip" href={`/api/events/${runId}/emails?format=csv`} download={`${eventId}-email-record.csv`}>⬇ Download CSV</a>
         </div>
       </div>
       {check && (

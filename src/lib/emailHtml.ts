@@ -1,6 +1,6 @@
 import type { GuestRow, OutKind, RunRow } from './types';
 import { istTime } from './emails';
-import { rsvpUrl } from './rsvpToken';
+import { appUrl, rsvpUrl } from './rsvpToken';
 
 /**
  * Designed HTML versions of the desk's emails. Every email is still sent with its plain-text part
@@ -188,6 +188,7 @@ export function renderEmailHtml(i: HtmlInput): string | undefined {
           </tr></table>` + table
           + `<div style="font:600 11.5px/1.4 ${SANS};letter-spacing:.14em;text-transform:uppercase;color:${C.muted};margin-bottom:8px">Report text</div>`
           + `<pre style="margin:0 0 22px;padding:16px;background:#F6F8FB;border:1px solid ${C.line};border-radius:12px;font:13.5px/1.6 Consolas,Menlo,monospace;color:${C.ink};white-space:pre-wrap">${esc(i.text)}</pre>`
+          + `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px"><tr><td><a href="${esc(`${appUrl()}/api/events/${run.runId}/report?format=csv`)}" style="display:inline-block;padding:13px 22px;border-radius:999px;background:${C.navy};color:#fff;font:700 15px/1.2 ${SANS};text-decoration:none">&#11015; Download report (CSV)</a></td><td width="10"></td><td><a href="${esc(`${appUrl()}/events/${run.runId}`)}" style="display:inline-block;padding:13px 22px;border-radius:999px;background:#fff;color:${C.navy};border:2px solid ${C.line};font:700 15px/1.2 ${SANS};text-decoration:none">Open the event</a></td></tr></table>`
           + p('Check the numbers before passing them to the caterer. The desk never contacts the caterer.', `color:${C.muted};font-size:14.5px`),
       });
     }
